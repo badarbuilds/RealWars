@@ -1,3 +1,9 @@
+import { createWeapon } from "./weapon.js";
+import { effect } from "./audio.js";
+const weapon = createWeapon();
+let socket = null,
+  waiting = false,
+  opponent = 0;
 import * as T from "three";
 const $ = (s) => document.querySelector(s),
   video = $("video"),
@@ -6,7 +12,7 @@ const $ = (s) => document.querySelector(s),
   aim = $("#aim");
 const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(58, 1, 0.05, 120),
-  renderer = new T.WebGLRenderer({ antialias: true });
+  renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
 document.body.prepend(renderer.domElement);
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6));
 renderer.shadowMap.enabled = true;
@@ -132,24 +138,13 @@ function move(a, b) {
 }
 onresize = resize;
 resize();
-function sound(f, d) {
-  if (!audio) return;
-  let o = audio.createOscillator(),
-    v = audio.createGain(),
-    t = audio.currentTime;
-  o.type = "triangle";
-  o.frequency.setValueAtTime(f, t);
-  o.frequency.exponentialRampToValueAtTime(f * 0.22, t + d);
-  v.gain.setValueAtTime(0.25, t);
-  v.gain.exponentialRampToValueAtTime(0.001, t + d);
-  o.connect(v).connect(audio.destination);
-  o.start();
-  o.stop(t + d);
-}
 function start(kind) {
   audio ??= new AudioContext();
   audio.resume();
   mode = kind;
+  move(innerWidth / 2, innerHeight / 2);
+  lastShot = -1000;
+  opponent = 0;
   hits = shots = reload = 0;
   rounds = 12;
   health = 100;
@@ -165,17 +160,75 @@ function start(kind) {
   locked = false;
 }
 $("#range").onclick = () => start("range");
-$("#cam").onclick = async () => {
+$("#cam").onclick = () => openCamera();
+$("#duel").onclick = () => {
+  const code = prompt(
+    "Both players enter the same 4–10 letter or digit room code",
+  )
+    ?.trim()
+    .toUpperCase();
+  if (!code) return;
+  if (!/^[A-Z0-9]{4,10}$/.test(code)) {
+    $("#info").textContent = "Use 4–10 letters or digits.";
+    return;
+  }
+  if (!location.host) {
+    $("#info").textContent = "Run npm start and open localhost on port 8080.";
+    return;
+  }
+  openCamera(code);
+};
+function connect(code) {
+  waiting = true;
+  const peer = (socket = new WebSocket(
+    (location.protocol === "https:" ? "wss://" : "ws://") +
+      location.host +
+      "/match?room=" +
+      code,
+  ));
+  peer.onclose = (e) => {
+    if (socket === peer)
+      finish(e.reason || "Room unavailable. Check the server.");
+  };
+  peer.onmessage = (e) => {
+    if (socket !== peer) return;
+    const m = JSON.parse(e.data);
+    if (m.type === "wait") return;
+    if (m.type === "start") {
+      waiting = false;
+      end = performance.now() + 60000;
+    }
+    if (m.them > opponent) {
+      effect(audio, "damage");
+      hud.animate(
+        [{ background: "#f303" }, { background: "transparent" }],
+        350,
+      );
+    }
+    hits = m.me;
+    opponent = m.them;
+    if (m.type === "end")
+      finish(
+        hits === opponent ? "Draw" : hits > opponent ? "Victory" : "Defeat",
+      );
+    if (m.type === "left" || m.type === "timeout")
+      finish(m.type === "left" ? "Opponent left" : "Room timed out");
+  };
+}
+async function openCamera(code) {
   if (pending) return;
   pending = true;
+  audio ??= new AudioContext();
+  audio.resume();
   $("#range").disabled = true;
   try {
     video.srcObject = await navigator.mediaDevices.getUserMedia({
-      video: true,
+      video: { facingMode: { ideal: "environment" } },
       audio: false,
     });
     await video.play();
     start("tag");
+    if (code) connect(code);
   } catch {
     stopVideo();
     $("#info").textContent =
@@ -184,12 +237,20 @@ $("#cam").onclick = async () => {
     pending = false;
     $("#range").disabled = false;
   }
-};
+}
 function stopVideo() {
   video.srcObject?.getTracks().forEach((t) => t.stop());
   video.srcObject = null;
 }
 function finish(title) {
+  if (socket) {
+    title += " " + hits + "–" + opponent;
+    socket.close();
+    socket = null;
+  }
+  waiting = false;
+  if (title.startsWith("Victory") || title === "Mission complete")
+    effect(audio, "win");
   stopVideo();
   mode = "";
   video.hidden = true;
@@ -207,7 +268,7 @@ function finish(title) {
 function load() {
   if (!reload && rounds < 12) {
     reload = performance.now() + 1200;
-    sound(310, 0.22);
+    effect(audio, "reload");
   }
 }
 onkeydown = (e) => {
@@ -216,7 +277,12 @@ onkeydown = (e) => {
     if (e.key.toLowerCase() === "r") load();
   }
 };
-onpointermove = (e) => move(e.clientX, e.clientY);
+onpointermove = (e) => {
+  if (e.pointerType === "mouse" && !e.target.closest?.("button"))
+    move(e.clientX, e.clientY);
+};
+$("#quit").onclick = () => finish("Session ended");
+$("#refill").onclick = load;
 const ray = new T.Raycaster(),
   sample = document.createElement("canvas");
 sample.width = sample.height = 24;
@@ -252,14 +318,18 @@ function marker() {
   return n > 180;
 }
 onpointerdown = (e) => {
-  if (!mode || e.button !== 0 || reload) return;
-  move(e.clientX, e.clientY);
+  if (!mode || waiting || e.button !== 0 || reload) return;
+  if (e.target.closest?.("button") && e.target.id !== "fire") return;
+  if (e.target.id !== "fire" && (mode === "range" || e.pointerType === "mouse"))
+    move(e.clientX, e.clientY);
+  else if (e.pointerType !== "mouse") move(innerWidth / 2, innerHeight / 2);
   let now = performance.now();
   if (now - lastShot < 165) return;
   lastShot = now;
   shots++;
   rounds--;
-  sound(160, 0.17);
+  effect(audio, "shot");
+  navigator.vibrate?.(22);
   aim.animate([{ scale: "1.35" }, { scale: "1" }], 150);
   let hit = false;
   if (mode === "tag") {
@@ -308,8 +378,9 @@ onpointerdown = (e) => {
     }
   }
   if (hit) {
-    hits++;
-    sound(1100, 0.26);
+    if (socket) socket.send("tag");
+    else hits++;
+    effect(audio, "hit");
     hud.animate(
       [{ background: "#60ffbf33" }, { background: "transparent" }],
       200,
@@ -325,14 +396,18 @@ function frame(now) {
     dt = Math.min(0.05, (now - prev) / 1000);
   prev = now;
   if (mode === "tag") {
+    renderer.setClearColor(0, 0);
+    renderer.clear();
     let found = marker();
     if (!found) locked = false;
     aim.style.borderColor = found ? "#61ff99" : "white";
-    $("#hint").textContent = locked
-      ? "Move off the card to rearm"
-      : found
-        ? "TARGET LOCKED"
-        : "Aim at a bright magenta card";
+    $("#hint").textContent = waiting
+      ? "Waiting for second player…"
+      : locked
+        ? "Move off the card to rearm"
+        : found
+          ? "TARGET LOCKED"
+          : "Aim at a bright magenta card";
   } else {
     aim.style.borderColor = "white";
     $("#hint").textContent = "";
@@ -362,7 +437,7 @@ function frame(now) {
       if (mode && now > d.fire) {
         health -= 10;
         d.fire = now + 6400;
-        sound(85, 0.4);
+        effect(audio, "damage");
         hud.animate(
           [{ background: "#ff200066" }, { background: "transparent" }],
           320,
@@ -383,17 +458,28 @@ function frame(now) {
     renderer.render(scene, camera);
   }
   if (mode) {
+    weapon.draw(
+      renderer,
+      now,
+      camera.aspect,
+      Math.max(0, 1 - (now - lastShot) / 195),
+      reload ? Math.min(1, 1 - (reload - now) / 1200) : 0,
+    );
     if (reload && now >= reload) {
       reload = 0;
       rounds = 12;
-      sound(540, 0.12);
     }
     $("#score").textContent = "HITS  " + hits + " / 15";
-    $("#time").textContent = Math.ceil((end - now) / 1000) + " SEC";
+    $("#time").textContent =
+      Math.max(0, Math.ceil((end - now) / 1000)) + " SEC";
     $("#hp").textContent =
-      mode === "range" ? "ARMOR  " + health : "CAMERA • LOCAL";
+      mode === "range"
+        ? "ARMOR  " + health
+        : socket
+          ? "RIVAL " + opponent
+          : "CAMERA • LOCAL";
     $("#ammo").textContent = reload ? "RELOADING" : rounds + " / 12";
-    if (health <= 0 || now >= end)
+    if (!socket && (health <= 0 || now >= end))
       finish(health <= 0 ? "Armor depleted" : "Time up");
   }
 }

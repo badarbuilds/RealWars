@@ -128,12 +128,87 @@
     text-align: center;
     text-shadow: 0 2px 4px black;
   }
+
+  body {
+    touch-action: none;
+  }
+  video {
+    z-index: -2;
+  }
+  canvas {
+    z-index: -1;
+  }
+  main {
+    overflow: auto;
+    touch-action: pan-y;
+    align-items: safe center;
+  }
+  #hud button {
+    pointer-events: auto;
+    cursor: pointer;
+    width: auto;
+    text-align: center;
+    padding: 13px;
+    border: 1px solid #ffffff66;
+    color: white;
+    background: #091822ba;
+  }
+  #controls {
+    position: absolute;
+    bottom: 12%;
+    left: 4%;
+    right: 4%;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  #controls #fire {
+    margin-left: auto;
+    border: 3px solid #ffae73;
+    border-radius: 50%;
+    width: 76px;
+    height: 76px;
+    background: #ca441bcb;
+  }
+  #hint {
+    font: bold 13px monospace;
+  }
+  #duel {
+    color: #88ffe6;
+  }
+  @media (max-height: 530px) {
+    main {
+      padding: 2vw 6vw;
+    }
+    h1 {
+      font-size: 42px;
+      margin: 6px 0;
+    }
+    p {
+      font-size: 13px;
+      margin: 6px 0;
+    }
+    button {
+      padding: 10px;
+    }
+    #controls {
+      bottom: 10%;
+    }
+    header,
+    footer {
+      font-size: 14px;
+    }
+  }
 </style>
 <video hidden muted playsinline></video>
 <div id="hud">
   <header><span id="score"></span><span id="time"></span></header>
   <div id="hint"></div>
   <div id="aim"></div>
+  <div id="controls">
+    <button id="quit">EXIT</button><button id="refill">RELOAD</button
+    ><button id="fire">FIRE</button>
+  </div>
   <footer><span id="hp"></span><span id="ammo"></span></footer>
 </div>
 <main>
@@ -141,12 +216,16 @@
     <small>RW &nbsp; / &nbsp; SIGNAL YARD &nbsp; 01</small>
     <h1>REAL<b>WARS</b></h1>
     <p id="info">
-      Clear 15 drones in 60 seconds. Hit the drones before they fire. Or
-      tag a moving magenta card with your webcam.
+      Clear 15 drones in 60 seconds. Hit the drones before they fire. Or tag a
+      moving magenta card with the rear camera.
     </p>
     <button id="range">01 &nbsp; LAUNCH DRONE RANGE &nbsp; &gt;</button>
-    <button id="cam">02 &nbsp; WEBCAM TAG</button>
-    <p>Mouse to aim · Click to fire · R to reload · Esc to exit</p>
+    <button id="cam">02 &nbsp; CAMERA TAG</button
+    ><button id="duel">03 &nbsp; TWO-PLAYER DUEL</button>
+    <p>
+      Tap drones or aim your phone at a magenta card and press FIRE. Duel
+      requires a room server.
+    </p>
   </section>
 </main>
 <script src="bundle.js"></script>
