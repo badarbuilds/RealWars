@@ -2,6 +2,7 @@ import * as T from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
+import { createHands, surfaceGrain } from "./hands.js";
 import { guns } from "./arsenal.js";
 
 // Stylized silhouette data in scene units: nose, fore-end, receiver width, finish.
@@ -49,12 +50,20 @@ export function createWeapon(index = 0, options = {}) {
   scene.add(body);
   body.add(cell);
   const key = new T.DirectionalLight(0xfff1d9, 2.35),
-    rim = new T.DirectionalLight(0xaddbff, 2.3);
+    rim = new T.DirectionalLight(0xc3d9ec, 1.38);
   key.position.set(-2, 3, 1);
   rim.position.set(2, 2, -4);
   scene.add(key, rim, new T.HemisphereLight(0xc8e6ff, 0x684532, 1.4));
-  const alloy = (color, metalness = 0.46, roughness = 0.34) =>
-    new T.MeshStandardMaterial({ color, metalness, roughness });
+  const grain = surfaceGrain();
+  const alloy = (color, metalness = 0.46, roughness = 0.49) =>
+    new T.MeshStandardMaterial({
+      color,
+      metalness,
+      roughness,
+      map: grain,
+      bumpMap: grain,
+      bumpScale: 0.0028,
+    });
   const black = alloy(0x171f26, 0.3),
     graphite = alloy(0x394954),
     steel = alloy(0xa1afba, 0.7, 0.26),
@@ -67,6 +76,16 @@ export function createWeapon(index = 0, options = {}) {
     geometry.rotateX(rx);
     geometry.rotateZ(rz);
     geometry.translate(x, y, z);
+    // Object-space grain projection keeps scratches consistently sized across parts.
+    const p = geometry.attributes.position,
+      uv = geometry.attributes.uv;
+    for (let i = 0; i < p.count; i++) {
+      uv.setXY(
+        i,
+        2.8 * (p.getZ(i) + 0.67 * p.getX(i)),
+        2.8 * (p.getY(i) - 0.58 * p.getX(i)),
+      );
+    }
     if (!batches.has(material)) batches.set(material, []);
     batches
       .get(material)
@@ -156,6 +175,11 @@ export function createWeapon(index = 0, options = {}) {
     block(black, x, 0.029, -0.195, 0.01, 0.051, 0.203);
     block(graphite, x * 1.065, 0.029, -0.174, 0.01, 0.036, 0.133);
     block(steel, x * 1.12, 0.035, -0.22, 0.014, 0.019, 0.038);
+    if (!pistol) {
+      for (let i = 0; i < 3; i++)
+        block(steel, x * 1.025, -0.033, -0.12 - i * 0.021, 0.003, 0.005, 0.015);
+      block(black, x * 0.97, -0.108, -0.274, 0.017, 0.031, 0.109);
+    }
     if (!pistol)
       block(graphite, x, -0.096, -0.05, 0.022, 0.033, 0.08, 0.008, -0.23);
   }
@@ -409,6 +433,8 @@ export function createWeapon(index = 0, options = {}) {
   }
   cell.rotation.x = magAngle;
   cell.position.set(0, magY, magZ);
+  const { hands, support } = createHands({ front, pistol, shotgun, grain });
+  body.add(hands);
   const burst = new T.Group();
   burst.position.z = -barrelEnd - 0.045;
   body.add(burst);
@@ -469,8 +495,10 @@ export function createWeapon(index = 0, options = {}) {
       });
       materials.forEach((m) => m.dispose());
       map.dispose();
+      grain.dispose();
     },
     preview(renderer, now, aspect) {
+      hands.visible = false;
       burst.visible = false;
       cell.position.set(0, magY, magZ);
       const span = stockEnd + barrelEnd;
@@ -485,6 +513,7 @@ export function createWeapon(index = 0, options = {}) {
       paint(renderer, aspect);
     },
     draw(renderer, now, aspect, kick, reload, ads = 0) {
+      hands.visible = true;
       const dip = Math.sin(Math.PI * reload),
         t = now * 0.001,
         scale = Math.min(1, aspect),
@@ -492,22 +521,24 @@ export function createWeapon(index = 0, options = {}) {
         hip = 1 - sight;
       // Center the open optic while leaving the front post below the reticle.
       body.position.set(
-        hip * ((pistol ? 0.244 : 0.34) * scale + 0.005 * Math.cos(1.7 * t)),
+        hip * ((pistol ? 0.215 : 0.288) * scale + 0.005 * Math.cos(1.7 * t)),
         hip *
-          ((pistol ? -0.264 : carry ? -0.438 : -0.347) +
+          ((pistol ? -0.2 : carry ? -0.408 : -0.292) +
             0.006 * Math.sin(2 * t)) -
           axis * sight -
           0.076 * dip,
-        (pistol ? -0.759 : -0.907) + 0.072 * sight + 0.05 * kick,
+        (pistol ? -0.816 : -0.895) + 0.072 * sight + 0.06 * kick,
       );
       body.rotation.set(
-        (pistol ? 0.17 : 0.103) * hip +
+        (pistol ? 0.164 : 0.095) * hip +
           (0.09 - 0.06 * sight) * kick -
           0.13 * dip,
-        (pistol ? 0.25 : 0.156) * scale * hip + 0.15 * dip,
-        -0.05 * hip + 0.72 * dip,
+        (pistol ? 0.214 : 0.142) * scale * hip + 0.15 * dip,
+        -0.093 * hip - 0.032 * kick + 0.72 * dip,
       );
       cell.position.set(0, magY - 0.4 * dip ** 3, magZ);
+      support.rotation.z = -0.26 * dip;
+      support.position.y = (shotgun ? -0.042 : 0) - 0.32 * dip;
       const flare = Math.max(0, (kick - 0.47) / 0.53);
       burst.visible = flare > 0 && !options.muzzle;
       burst.rotation.z = now * 0.035;

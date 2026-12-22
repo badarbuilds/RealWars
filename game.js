@@ -124,35 +124,53 @@ $("#ads").onclick = () => {
 $("#solo").onclick = () => openCamera(null, true);
 const drones = [],
   parts = [];
-function drone(i) {
-  let g = new T.Group();
-  scene.add(g);
-  box(g, 0, 0, 0, 1.36, 0.82, 0.94, steel);
-  box(g, 0, 0.39, 0, 1.58, 0.17, 1, white);
-  box(g, 0, -0.38, 0, 1.2, 0.13, 1, orange);
-  let core = new T.Mesh(
-    new T.SphereGeometry(0.34, 24, 16),
-    new T.MeshBasicMaterial({ color: 0xff4211 }),
-  );
-  core.position.z = 0.48;
-  g.add(core);
-  box(g, 0, 0, 0.81, 0.3, 0.09, 0.04, 0xffefac, true);
-  let rotors = [];
-  for (let s of [-1, 1]) {
-    box(g, s * 0.96, 0, 0, 0.8, 0.22, 0.34, white);
-    box(g, s * 1.32, 0.1, 0, 0.32, 0.42, 0.32, orange);
-    let ring = new T.Mesh(
-      new T.TorusGeometry(0.57, 0.064, 8, 36),
-      new T.MeshStandardMaterial({ color: steel }),
-    );
-    ring.rotation.x = Math.PI / 2;
-    ring.position.set(s * 1.32, 0.33, 0);
-    g.add(ring);
-    rotors.push(box(g, s * 1.32, 0.33, 0, 1.1, 0.055, 0.11, steel));
-  }
-  drones.push({ g, i, rotors, core });
+import { createDrone } from "./drone.js";
+for (let i = 0; i < 5; i++) {
+  const d = createDrone(i);
+  scene.add(d.g);
+  drones.push(d);
 }
-for (let i = 0; i < 4; i++) drone(i);
+const goals = [3, 7, 12, 16, 21, 28];
+const target = () => (mode === "solo" ? 28 : 15);
+let paused = 0,
+  pulses = 2,
+  jam = 0,
+  offset = 0;
+function togglePause() {
+  if (!mode || socket || (room && !room.placed)) return;
+  if (!paused) {
+    paused = performance.now();
+    autoFire = null;
+  } else {
+    const delay = performance.now() - paused;
+    offset += delay;
+    end += delay;
+    lastShot += delay;
+    if (reload) reload += delay;
+    if (jam) jam += delay;
+    drones.forEach((d) => {
+      d.fire += delay;
+      d.back += delay;
+    });
+    parts.forEach((p) => (p.until += delay));
+    paused = 0;
+  }
+  $("#break").hidden = !paused;
+}
+$("#pause").onclick = $("#resume").onclick = togglePause;
+$("#leave").onclick = () => finish("Session ended");
+$("#pulse").onclick = () => {
+  if (paused || !pulses || performance.now() < jam || (room && !room.placed))
+    return;
+  pulses--;
+  jam = performance.now() + 4000;
+  drones.forEach((d) => (d.fire += 4000));
+  effect(audio, "hit");
+  hud.animate(
+    [{ background: "#67faff88" }, { background: "transparent" }],
+    420,
+  );
+};
 let mode = "",
   hits,
   shots,
@@ -217,7 +235,7 @@ $("#equip").onclick = () => {
   $("#armory").style.display = "none";
 };
 function clockStart() {
-  end = performance.now() + 60000;
+  end = performance.now() + (mode === "solo" ? 110000 : 60000);
   drones.forEach((d, i) => {
     d.back = 0;
     d.fire = performance.now() + 5000 + i * 1300;
@@ -280,6 +298,13 @@ function start(kind) {
   team = "";
   lastTag = -1000;
   mode = kind;
+  offset = paused = jam = 0;
+  pulses = 2;
+  $("#break").hidden = true;
+  $("#pulse").hidden = $("#vitality").hidden = mode === "tag";
+  $("#pause").hidden = false;
+  $("#pulse").disabled = false;
+  $("#pulse").textContent = "EMP ×2";
   if (!room && kind === "solo")
     window.addEventListener("deviceorientation", motion);
   for (const d of drones) (kind === "solo" ? ar : scene).add(d.g);
@@ -289,7 +314,7 @@ function start(kind) {
   hits = shots = reload = personal = 0;
   rounds = guns[index].capacity;
   health = 100;
-  end = performance.now() + 60000;
+  end = performance.now() + (mode === "solo" ? 110000 : 60000);
   drones.forEach((d) => {
     d.back = 0;
     d.fire = performance.now() + 5000 + d.i * 1300;
@@ -330,6 +355,7 @@ $("#duel").onclick = () => {
   }
 };
 function connect(url) {
+  $("#pause").hidden = true;
   waiting = true;
   lobby = "Connecting…";
   const peer = (socket = new WebSocket(url));
@@ -347,7 +373,7 @@ function connect(url) {
     }
     if (m.type === "start") {
       waiting = false;
-      end = performance.now() + 60000;
+      end = performance.now() + (mode === "solo" ? 110000 : 60000);
     }
     if (m.them > opponent) {
       effect(audio, "damage");
@@ -397,6 +423,9 @@ function stopVideo() {
   video.srcObject = null;
 }
 function finish(title) {
+  const goal = target();
+  paused = 0;
+  $("#break").hidden = true;
   autoFire = null;
   stopDetector();
   if (room) {
@@ -434,18 +463,21 @@ function finish(title) {
     title +
     " • " +
     hits +
-    "/15 hits • " +
+    "/" +
+    goal +
+    " hits • " +
     Math.round((100 * personal) / Math.max(1, shots)) +
     "% accuracy";
 }
 function load() {
-  if (!reload && rounds < guns[index].capacity) {
+  if (!paused && !reload && rounds < guns[index].capacity) {
     reload = performance.now() + 1200;
     effect(audio, "reload");
   }
 }
 onkeydown = (e) => {
   if (mode) {
+    if (e.key.toLowerCase() === "p") togglePause();
     if (e.key === "Escape") finish("Session ended");
     if (e.key.toLowerCase() === "r") load();
   }
@@ -481,7 +513,7 @@ onpointerdown = (e) => {
   shoot(e);
 };
 function shoot(e) {
-  if (!mode || waiting || e.button !== 0 || reload) return;
+  if (paused || !mode || waiting || e.button !== 0 || reload) return;
   if (e.target.closest?.("button") && e.target.id !== "fire") return;
   if (e.target.id !== "fire" && (mode !== "tag" || e.pointerType === "mouse"))
     move(e.clientX, e.clientY);
@@ -516,12 +548,13 @@ function shoot(e) {
       drones.filter((d) => d.g.visible).map((d) => d.g),
       true,
     )[0]?.object;
-    let d = drones.find((d) => d.g === obj?.parent);
+    while (obj && obj.parent !== scene && obj.parent !== ar) obj = obj.parent;
+    let d = drones.find((d) => d.g === obj);
     if (d) {
       hit = true;
       d.g.visible = false;
-      d.back = now + (mode === "solo" && hits >= 10 ? 280 : 1150);
-      if (mode !== "solo" || hits < 10) d.fire = now + 6500;
+      d.back = now + (d.i === 4 ? 280 : 1150);
+      if (d.i !== 4) d.fire = now + 6500;
       for (let i = 0; i < 22; i++) {
         let p = box(
           mode === "solo" ? ar : scene,
@@ -535,13 +568,14 @@ function shoot(e) {
           true,
         );
         p.position.copy(d.g.position);
+        if (room) p.scale.setScalar(0.12);
         parts.push({
           p,
           v: new T.Vector3(
             Math.random() - 0.5,
             Math.random() - 0.35,
             Math.random() - 0.5,
-          ).multiplyScalar(10),
+          ).multiplyScalar(room ? 1.6 : 10),
           until: now + 550,
         });
       }
@@ -557,7 +591,7 @@ function shoot(e) {
       200,
     );
   }
-  if (!socket && hits >= 15) finish("Mission complete");
+  if (!socket && hits >= target()) finish("Mission complete");
   else if (!rounds) load();
 }
 let prev = 0;
@@ -572,9 +606,11 @@ function frame(now, xr = false) {
     weapon.preview(renderer, now, camera.aspect);
     return;
   }
+  if (paused) return;
   if (autoFire) shoot(autoFire);
+  if (room && xr && !mode) return;
 
-  let t = now / 1000,
+  let t = (now - offset) / 1000,
     dt = Math.min(0.05, (now - prev) / 1000);
   prev = now;
   ads = T.MathUtils.damp(ads, zoom ? 1 : 0, 16, dt);
@@ -605,23 +641,35 @@ function frame(now, xr = false) {
     $("#hint").textContent = "";
     camera.position.x = mode ? 0 : -3;
     const solo = mode === "solo",
-      boss = solo && hits >= 10;
+      wave = solo ? goals.findIndex((n) => n > hits) + 1 : 0,
+      boss = solo && (wave === 3 || wave === 6);
     if (solo)
       $("#hint").textContent =
-        (boss
-          ? "BOSS  •  " + (15 - hits) + " HP"
-          : "WAVE 0" + (hits < 5 ? 1 : 2)) +
-        "  /  " +
-        (room || origin ? "TURN TO AIM" : "TAP TO SHOOT");
+        "WAVE " +
+        wave +
+        " / 6" +
+        (boss ? " · BOSS " + (goals[wave - 1] - hits) + " HP" : "");
+    if (mode === "range") $("#hint").textContent = "RANGE";
+    if (mode) {
+      $("#pulse").disabled = now < jam || pulses === 0;
+      $("#pulse").textContent =
+        now < jam
+          ? "EMP " + Math.ceil((jam - now) / 1000) + "s"
+          : "EMP ×" + pulses;
+    }
     for (let d of drones) {
       let { g, i } = d;
       g.visible = !mode || now >= d.back;
-      if (solo && i >= (boss ? 1 : hits < 5 ? 2 : 4)) {
+      if (
+        boss
+          ? i !== 4
+          : i === 4 || (solo && i >= (wave === 1 ? 2 : wave === 2 ? 3 : 4))
+      ) {
         g.visible = false;
         d.fire = now + 4000;
         continue;
       }
-      g.scale.setScalar(boss ? 1.65 : 1);
+      g.scale.setScalar(boss ? (wave === 6 ? 1.48 : 1.3) : 1);
       let z = mode ? 10 + i * 3 : 9 + i * 4;
       let a = mode ? Math.min(camera.aspect, 1.7) : 1.5;
       g.position.set(
@@ -643,7 +691,7 @@ function frame(now, xr = false) {
           .set(
             (boss ? 0 : i % 2 ? 0.38 : -0.38) + 0.22 * Math.sin(t * 1.5 + i),
             (boss ? 1.3 : i < 2 ? 1.55 : 0.8) + 0.14 * Math.cos(t * 2 + i),
-            0.12 * Math.sin(t + i),
+            0.14 + 0.13 * Math.sin(t + i),
           )
           .applyQuaternion(room.rotation)
           .add(room.position);
@@ -655,11 +703,15 @@ function frame(now, xr = false) {
         0.23 * Math.sin(t + i);
       d.rotors.forEach((r) => (r.rotation.y = t * 43));
       d.core.material.color.set(
-        mode && d.fire - now < 1200 ? 0xffff55 : 0xff4211,
+        mode && now < jam
+          ? 0x36eaff
+          : mode && d.fire - now < 1200
+            ? 0xffff55
+            : 0xff4211,
       );
-      if (mode && g.visible && now > d.fire) {
+      if (mode && now >= jam && g.visible && now > d.fire) {
         health -= boss ? 25 : 10;
-        d.fire = now + (boss ? 2300 : 6400);
+        d.fire = now + (boss ? 2300 : 6400 - wave * 400);
         effect(audio, "damage");
         hud.animate(
           [{ background: "#ff200066" }, { background: "transparent" }],
@@ -670,7 +722,7 @@ function frame(now, xr = false) {
     for (let j = parts.length - 1; j >= 0; j--) {
       let { p, v, until } = parts[j];
       p.position.addScaledVector(v, dt);
-      v.y -= 15 * dt;
+      v.y -= (room ? 3 : 15) * dt;
       if (now > until) {
         p.removeFromParent();
         p.geometry.dispose();
@@ -696,7 +748,7 @@ function frame(now, xr = false) {
       reload = 0;
       rounds = guns[index].capacity;
     }
-    $("#score").textContent = (team || "HITS") + "  " + hits + " / 15";
+    $("#score").textContent = (team || "HITS") + "  " + hits + " / " + target();
     $("#time").textContent = waiting
       ? "LOBBY"
       : Math.max(0, Math.ceil((end - now) / 1000)) + " SEC";
@@ -706,6 +758,8 @@ function frame(now, xr = false) {
         : socket
           ? "RIVAL " + opponent
           : "CAMERA • LOCAL";
+    $("#vitality i").style.height = Math.max(0, health) + "%";
+    $("#mag i").style.height = (100 * rounds) / guns[index].capacity + "%";
     $("#ammo").textContent = reload
       ? "RELOADING"
       : guns[index].name + "  " + rounds + " / " + guns[index].capacity;

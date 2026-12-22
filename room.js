@@ -7,13 +7,25 @@ export async function openRoom({ hud, scene, ready, ended, render }) {
     throw Error("Room AR needs Chrome, ARCore and HTTPS or localhost.");
   const session = await navigator.xr.requestSession("immersive-ar", {
     requiredFeatures: ["hit-test", "dom-overlay"],
-    optionalFeatures: ["anchors", "depth-sensing"],
+    optionalFeatures: ["anchors", "depth-sensing", "light-estimation"],
     depthSensing: {
       usagePreference: ["cpu-optimized"],
       dataFormatPreference: ["luminance-alpha", "float32"],
     },
     domOverlay: { root: hud },
   });
+  let probe;
+  const key = scene.children.find((n) => n.isDirectionalLight);
+  const original = key.clone();
+  if (
+    session.requestLightProbe &&
+    session.enabledFeatures?.includes("light-estimation")
+  ) {
+    session
+      .requestLightProbe()
+      .then((p) => (probe = p))
+      .catch(() => {});
+  }
   const renderer = new T.WebGLRenderer({ alpha: true, antialias: true });
   const camera = new T.PerspectiveCamera(65, 1, 0.04, 50);
   const ring = new T.Mesh(
@@ -52,7 +64,7 @@ export async function openRoom({ hud, scene, ready, ended, render }) {
     transparent: true,
     depthWrite: false,
   });
-  const shadows = Array.from({ length: 4 }, () => {
+  const shadows = Array.from({ length: 5 }, () => {
     const m = new T.Mesh(geometry, material);
     m.visible = false;
     scene.add(m);
@@ -93,6 +105,9 @@ export async function openRoom({ hud, scene, ready, ended, render }) {
     "end",
     () => {
       closed = true;
+      key.position.copy(original.position);
+      key.color.copy(original.color);
+      key.intensity = original.intensity;
       anchor?.delete();
       source?.cancel();
       shadows.forEach((m) => m.removeFromParent());
@@ -121,6 +136,16 @@ export async function openRoom({ hud, scene, ready, ended, render }) {
         viewer = frame.getViewerPose(ref);
       if (!viewer) return;
       eye.copy(viewer.transform.position);
+      if (probe) {
+        const light = frame.getLightEstimate(probe);
+        if (light) {
+          const { x, y, z } = light.primaryLightIntensity;
+          const peak = Math.max(1, x, y, z);
+          key.position.copy(light.primaryLightDirection).multiplyScalar(10);
+          key.color.setRGB(x / peak, y / peak, z / peak);
+          key.intensity = Math.min(4, peak);
+        }
+      }
       if (!placed) {
         const hit = frame.getHitTestResults(source)[0],
           pose = hit?.getPose(ref);
