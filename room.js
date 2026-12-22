@@ -7,7 +7,11 @@ export async function openRoom({ hud, scene, ready, ended, render }) {
     throw Error("Room AR needs Chrome, ARCore and HTTPS or localhost.");
   const session = await navigator.xr.requestSession("immersive-ar", {
     requiredFeatures: ["hit-test", "dom-overlay"],
-    optionalFeatures: ["anchors"],
+    optionalFeatures: ["anchors", "depth-sensing"],
+    depthSensing: {
+      usagePreference: ["cpu-optimized"],
+      dataFormatPreference: ["luminance-alpha", "float32"],
+    },
     domOverlay: { root: hud },
   });
   const renderer = new T.WebGLRenderer({ alpha: true, antialias: true });
@@ -27,7 +31,52 @@ export async function openRoom({ hud, scene, ready, ended, render }) {
     placed = false,
     place = false,
     closed = false;
+  // Test each drone centre against the latest real surface depth. Keep the
+  // measurement inside this XR frame, since XRDepthInformation expires.
+  let depth;
+  const viewMatrix = new T.Matrix4(),
+    projection = new T.Matrix4(),
+    point = new T.Vector3();
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 128;
+  const ctx = canvas.getContext("2d");
+  const gradient = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gradient.addColorStop(0, "rgba(0,0,0,0.32)");
+  gradient.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, 128, 128);
+  const texture = new T.CanvasTexture(canvas);
+  const geometry = new T.PlaneGeometry(0.75, 0.48).rotateX(-Math.PI / 2);
+  const material = new T.MeshBasicMaterial({
+    map: texture,
+    transparent: true,
+    depthWrite: false,
+  });
+  const shadows = Array.from({ length: 4 }, () => {
+    const m = new T.Mesh(geometry, material);
+    m.visible = false;
+    scene.add(m);
+    return m;
+  });
   const room = {
+    ground(i, g) {
+      const shadow = shadows[i];
+      if (depth && g.visible) {
+        point.copy(g.position).applyMatrix4(viewMatrix);
+        const metres = -point.z;
+        point.applyMatrix4(projection);
+        if (metres > 0 && Math.abs(point.x) < 1 && Math.abs(point.y) < 1) {
+          const wall = depth.getDepthInMeters(
+            (1 + point.x) / 2,
+            (1 - point.y) / 2,
+          );
+          if (wall > 0 && wall + 0.17 < metres) g.visible = false;
+        }
+      }
+      shadow.visible = g.visible;
+      shadow.position.set(g.position.x, position.y + 0.01, g.position.z);
+      shadow.scale.setScalar(g.scale.x / 0.12);
+    },
     session,
     position,
     rotation,
@@ -46,6 +95,10 @@ export async function openRoom({ hud, scene, ready, ended, render }) {
       closed = true;
       anchor?.delete();
       source?.cancel();
+      shadows.forEach((m) => m.removeFromParent());
+      geometry.dispose();
+      texture.dispose();
+      material.dispose();
       ring.removeFromParent();
       ring.geometry.dispose();
       ring.material.dispose();
@@ -105,6 +158,18 @@ export async function openRoom({ hud, scene, ready, ended, render }) {
         const pose = frame.getPose(anchor.anchorSpace, ref);
         if (pose) position.copy(pose.transform.position);
       }
+      depth = null;
+      if (
+        placed &&
+        frame.getDepthInformation &&
+        session.enabledFeatures?.includes("depth-sensing")
+      ) {
+        const view = viewer.views[0];
+        depth = frame.getDepthInformation(view);
+        viewMatrix.fromArray(view.transform.inverse.matrix);
+        projection.fromArray(view.projectionMatrix);
+      }
+      shadows.forEach((m) => (m.visible = false));
       render(time, room, ring.visible);
       renderer.render(scene, camera);
     });

@@ -11,7 +11,8 @@ let weapon = createWeapon(),
   roomStarting = false,
   team = "",
   lobby = "",
-  lastTag = -1000;
+  lastTag = -1000,
+  personal = 0;
 let socket = null,
   waiting = false,
   opponent = 0;
@@ -163,7 +164,6 @@ let mode = "",
   x = 0,
   y = 0,
   audio,
-  locked = false,
   pending = false;
 function resize() {
   camera.aspect = innerWidth / innerHeight;
@@ -205,7 +205,7 @@ function equip() {
 for (const id of ["gun", "sight", "muzzle", "stock"])
   $("#" + id).onchange = equip;
 $("#loadout").onclick = () => {
-  if (pending) return;
+  if (pending || roomStarting) return;
   preview = true;
   menu.style.display = "none";
   $("#armory").style.display = "flex";
@@ -286,7 +286,7 @@ function start(kind) {
   move(innerWidth / 2, innerHeight / 2);
   lastShot = -1000;
   opponent = 0;
-  hits = shots = reload = 0;
+  hits = shots = reload = personal = 0;
   rounds = guns[index].capacity;
   health = 100;
   end = performance.now() + 60000;
@@ -298,9 +298,10 @@ function start(kind) {
   hud.style.display = "block";
   document.body.style.cursor = "none";
   video.hidden = !!room || mode === "range";
-  locked = false;
 }
-$("#range").onclick = () => start("range");
+$("#range").onclick = () => {
+  if (!roomStarting) start("range");
+};
 $("#cam").onclick = () => openCamera();
 $("#duel").onclick = () => {
   const code = $("#code").value.trim().toUpperCase(),
@@ -366,7 +367,7 @@ function connect(url) {
   };
 }
 async function openCamera(code, solo = false) {
-  if (pending) return;
+  if (pending || roomStarting) return;
   pending = true;
   audio ??= new AudioContext();
   audio.resume();
@@ -434,7 +435,7 @@ function finish(title) {
     " • " +
     hits +
     "/15 hits • " +
-    Math.round((100 * hits) / Math.max(1, shots)) +
+    Math.round((100 * personal) / Math.max(1, shots)) +
     "% accuracy";
 }
 function load() {
@@ -500,6 +501,7 @@ function shoot(e) {
       lastTag = now;
     }
   } else {
+    if (room && !room.renderer.xr.getCamera().cameras[0]) return;
     if (room)
       ray.setFromCamera(
         new T.Vector2(),
@@ -546,6 +548,7 @@ function shoot(e) {
     }
   }
   if (hit) {
+    personal++;
     if (socket) socket.send("tag");
     else hits++;
     effect(audio, "hit");
@@ -644,7 +647,7 @@ function frame(now, xr = false) {
           )
           .applyQuaternion(room.rotation)
           .add(room.position);
-        g.rotation.y = 2 * Math.atan2(room.rotation.y, room.rotation.w);
+        room.ground(i, g);
       }
       g.rotation.z = 0.14 * Math.cos(t * 1.4 + i * 2);
       g.rotation.y =
@@ -654,7 +657,7 @@ function frame(now, xr = false) {
       d.core.material.color.set(
         mode && d.fire - now < 1200 ? 0xffff55 : 0xff4211,
       );
-      if (mode && now > d.fire) {
+      if (mode && g.visible && now > d.fire) {
         health -= boss ? 25 : 10;
         d.fire = now + (boss ? 2300 : 6400);
         effect(audio, "damage");
