@@ -1,6 +1,17 @@
 import { createWeapon } from "./weapon.js";
-import { effect } from "./audio.js";
-const weapon = createWeapon();
+import { detect, stopDetector } from "./players.js";
+import { guns } from "./arsenal.js";
+import { openRoom } from "./room.js";
+import { effect, preload } from "./audio.js";
+let weapon = createWeapon(),
+  index = 0,
+  preview = false,
+  autoFire = null,
+  room = null,
+  roomStarting = false,
+  team = "",
+  lobby = "",
+  lastTag = -1000;
 let socket = null,
   waiting = false,
   opponent = 0;
@@ -168,17 +179,115 @@ function move(a, b) {
 }
 onresize = resize;
 resize();
+const apk = location.hostname === "appassets.androidplatform.net";
+$("#server").value = apk ? "" : location.host;
+$("#join").onclick = () => {
+  $("#lobby").open = true;
+  $("#lobby").scrollIntoView({ block: "nearest" });
+};
+guns.forEach((g, i) => $("#gun").add(new Option(g.name, i)));
+function equip() {
+  index = Number($("#gun").value);
+  weapon.dispose();
+  weapon = createWeapon(index, {
+    sight: $("#sight").checked,
+    muzzle: $("#muzzle").checked,
+    stock: $("#stock").checked,
+  });
+  $("#spec").textContent =
+    guns[index].category +
+    " · " +
+    guns[index].capacity +
+    " RDS · " +
+    (guns[index].auto ? "AUTO" : "SEMI");
+  $("#loadout").textContent = "ARMORY / " + guns[index].name;
+}
+for (const id of ["gun", "sight", "muzzle", "stock"])
+  $("#" + id).onchange = equip;
+$("#loadout").onclick = () => {
+  if (pending) return;
+  preview = true;
+  menu.style.display = "none";
+  $("#armory").style.display = "flex";
+  equip();
+};
+$("#equip").onclick = () => {
+  preview = false;
+  menu.style.display = "flex";
+  $("#armory").style.display = "none";
+};
+function clockStart() {
+  end = performance.now() + 60000;
+  drones.forEach((d, i) => {
+    d.back = 0;
+    d.fire = performance.now() + 5000 + i * 1300;
+  });
+}
+if (!apk)
+  $("#room").onclick = async (e) => {
+    e.preventDefault();
+    if (pending || roomStarting) return;
+    roomStarting = true;
+    audio ??= new AudioContext();
+    audio.resume();
+    preload(audio);
+    try {
+      room = await openRoom({
+        hud,
+        scene: ar,
+        ready: clockStart,
+        ended() {
+          room = null;
+          document.body.prepend(renderer.domElement);
+          $("#ads").hidden = false;
+          if (mode === "solo") finish("Room closed");
+        },
+        render(time, r, canPlace) {
+          if (!room || !mode) return;
+          if (!r.placed) {
+            drones.forEach((d) => (d.g.visible = false));
+            $("#hint").textContent = canPlace
+              ? "Press FIRE to place drones here"
+              : "Scan the floor 1–8 m away";
+            $("#score").textContent = "ROOM SCAN";
+            for (const el of ["time", "hp", "ammo"])
+              $("#" + el).textContent = "";
+            renderer.setClearColor(0, 0);
+            renderer.clear();
+            return;
+          }
+          frame(time, true);
+        },
+      });
+      hud.prepend(renderer.domElement);
+      $("#ads").hidden = true;
+      start("solo");
+    } catch (err) {
+      $("#info").textContent =
+        "Room AR needs ARCore and compatible Chrome. " + err.message;
+    } finally {
+      roomStarting = false;
+    }
+  };
+if (location.search.includes("roomar=1"))
+  $("#info").textContent =
+    "Tap ROOM AR, scan the floor at the far corner, then press FIRE to place the wave.";
 function start(kind) {
   audio ??= new AudioContext();
   audio.resume();
+  preload(audio);
+  effect(audio, "ready");
+  team = "";
+  lastTag = -1000;
   mode = kind;
-  if (kind === "solo") window.addEventListener("deviceorientation", motion);
+  if (!room && kind === "solo")
+    window.addEventListener("deviceorientation", motion);
   for (const d of drones) (kind === "solo" ? ar : scene).add(d.g);
   move(innerWidth / 2, innerHeight / 2);
   lastShot = -1000;
   opponent = 0;
   hits = shots = reload = 0;
-  rounds = 12;
+  rounds = guns[index].capacity;
   health = 100;
   end = performance.now() + 60000;
   drones.forEach((d) => {
@@ -188,36 +297,41 @@ function start(kind) {
   menu.style.display = "none";
   hud.style.display = "block";
   document.body.style.cursor = "none";
-  video.hidden = mode === "range";
+  video.hidden = !!room || mode === "range";
   locked = false;
 }
 $("#range").onclick = () => start("range");
 $("#cam").onclick = () => openCamera();
 $("#duel").onclick = () => {
-  const code = prompt(
-    "Both players enter the same 4–10 letter or digit room code",
-  )
-    ?.trim()
-    .toUpperCase();
-  if (!code) return;
-  if (!/^[A-Z0-9]{4,10}$/.test(code)) {
-    $("#info").textContent = "Use 4–10 letters or digits.";
+  const code = $("#code").value.trim().toUpperCase(),
+    host = $("#server").value.trim();
+  if (
+    !/^[A-Z0-9]{4,10}$/.test(code) ||
+    !/^[-a-z0-9.]+(:[0-9]{1,5})?$/i.test(host)
+  ) {
+    $("#info").textContent =
+      "Enter a room code and a server hostname with optional port.";
     return;
   }
-  if (!location.host) {
-    $("#info").textContent = "Run npm start and open localhost on port 8080.";
-    return;
+  try {
+    openCamera(
+      new URL(
+        (location.protocol === "https:" ? "wss://" : "ws://") +
+          host +
+          "/match?room=" +
+          code +
+          "&size=" +
+          $("#size").value,
+      ).href,
+    );
+  } catch {
+    $("#info").textContent = "Invalid server.";
   }
-  openCamera(code);
 };
-function connect(code) {
+function connect(url) {
   waiting = true;
-  const peer = (socket = new WebSocket(
-    (location.protocol === "https:" ? "wss://" : "ws://") +
-      location.host +
-      "/match?room=" +
-      code,
-  ));
+  lobby = "Connecting…";
+  const peer = (socket = new WebSocket(url));
   peer.onclose = (e) => {
     if (socket === peer)
       finish(e.reason || "Room unavailable. Check the server.");
@@ -225,7 +339,11 @@ function connect(code) {
   peer.onmessage = (e) => {
     if (socket !== peer) return;
     const m = JSON.parse(e.data);
-    if (m.type === "wait") return;
+    team = m.size === 6 ? (m.team ? "AMBER" : "BLUE") : "P" + (m.team + 1);
+    if (m.type === "wait") {
+      lobby = team + " · " + m.count + "/" + m.size + " joined";
+      return;
+    }
     if (m.type === "start") {
       waiting = false;
       end = performance.now() + 60000;
@@ -264,7 +382,8 @@ async function openCamera(code, solo = false) {
     start(solo ? "solo" : "tag");
     if (code) connect(code);
   } catch {
-    stopVideo();
+    if (mode) finish("Cannot connect");
+    else stopVideo();
     $("#info").textContent =
       "Camera unavailable. Allow camera access on localhost or try the drone range.";
   } finally {
@@ -277,6 +396,14 @@ function stopVideo() {
   video.srcObject = null;
 }
 function finish(title) {
+  autoFire = null;
+  stopDetector();
+  if (room) {
+    const current = room;
+    room = null;
+    current.session.end();
+  }
+
   if (socket) {
     title += " " + hits + "–" + opponent;
     socket.close();
@@ -311,7 +438,7 @@ function finish(title) {
     "% accuracy";
 }
 function load() {
-  if (!reload && rounds < 12) {
+  if (!reload && rounds < guns[index].capacity) {
     reload = performance.now() + 1200;
     effect(audio, "reload");
   }
@@ -328,64 +455,61 @@ onpointermove = (e) => {
 };
 $("#quit").onclick = () => finish("Session ended");
 $("#refill").onclick = load;
-const ray = new T.Raycaster(),
-  sample = document.createElement("canvas");
-sample.width = sample.height = 24;
-const ctx = sample.getContext("2d", { willReadFrequently: true });
-function marker() {
-  if (!video.videoWidth) return false;
-  let scale =
-    (Math.tan((29 * Math.PI) / 180) / Math.tan((camera.fov * Math.PI) / 360)) *
-    Math.max(innerWidth / video.videoWidth, innerHeight / video.videoHeight);
-  ctx.clearRect(0, 0, 24, 24);
-  ctx.drawImage(
+const ray = new T.Raycaster();
+function player() {
+  return detect(
     video,
-    video.videoWidth / 2 + (x - innerWidth / 2 - 12) / scale,
-    video.videoHeight / 2 + (y - innerHeight / 2 - 12) / scale,
-    24 / scale,
-    24 / scale,
-    0,
-    0,
-    24,
-    24,
+    x,
+    y,
+    Math.tan((29 * Math.PI) / 180) / Math.tan((camera.fov * Math.PI) / 360),
+    (err) => finish("Detector: " + err),
   );
-  let a = ctx.getImageData(0, 0, 24, 24).data,
-    n = 0;
-  for (let i = 0; i < a.length; i += 4)
-    if (
-      a[i] > 110 &&
-      a[i + 2] > 85 &&
-      a[i] > a[i + 1] * 1.45 &&
-      a[i + 2] > a[i + 1] * 1.35
-    )
-      n++;
-  return n > 180;
 }
+onpointercancel =
+  onpointerup =
+  onblur =
+    () => {
+      autoFire = null;
+    };
 onpointerdown = (e) => {
+  if (room && !room.placed) {
+    if (e.target.id === "fire") room.place();
+    return;
+  }
+  if (e.target.id === "fire" && guns[index].auto) autoFire = e;
+  shoot(e);
+};
+function shoot(e) {
   if (!mode || waiting || e.button !== 0 || reload) return;
   if (e.target.closest?.("button") && e.target.id !== "fire") return;
   if (e.target.id !== "fire" && (mode !== "tag" || e.pointerType === "mouse"))
     move(e.clientX, e.clientY);
   else if (e.pointerType !== "mouse") move(innerWidth / 2, innerHeight / 2);
   let now = performance.now();
-  if (now - lastShot < 165) return;
+  if (now - lastShot < guns[index].interval) return;
   lastShot = now;
   shots++;
   rounds--;
-  effect(audio, "shot");
+  effect(audio, "shot", index);
   navigator.vibrate?.(22);
   aim.animate([{ scale: "1.35" }, { scale: "1" }], 150);
   let hit = false;
   if (mode === "tag") {
-    if (!locked && marker()) {
+    if (now - lastTag >= 750 && player()) {
       hit = true;
-      locked = true;
+      lastTag = now;
     }
   } else {
-    ray.setFromCamera(
-      new T.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2),
-      camera,
-    );
+    if (room)
+      ray.setFromCamera(
+        new T.Vector2(),
+        room.renderer.xr.getCamera().cameras[0],
+      );
+    else
+      ray.setFromCamera(
+        new T.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2),
+        camera,
+      );
     let obj = ray.intersectObjects(
       drones.filter((d) => d.g.visible).map((d) => d.g),
       true,
@@ -430,12 +554,23 @@ onpointerdown = (e) => {
       200,
     );
   }
-  if (hits >= 15) finish("Mission complete");
+  if (!socket && hits >= 15) finish("Mission complete");
   else if (!rounds) load();
-};
+}
 let prev = 0;
-function frame(now) {
-  requestAnimationFrame(frame);
+function frame(now, xr = false) {
+  if (!xr) {
+    requestAnimationFrame(frame);
+    if (room) return;
+  }
+  if (preview) {
+    renderer.setClearColor(0x26333d);
+    renderer.clear();
+    weapon.preview(renderer, now, camera.aspect);
+    return;
+  }
+  if (autoFire) shoot(autoFire);
+
   let t = now / 1000,
     dt = Math.min(0.05, (now - prev) / 1000);
   prev = now;
@@ -451,16 +586,17 @@ function frame(now) {
   if (mode === "tag") {
     renderer.setClearColor(0, 0);
     renderer.clear();
-    let found = marker();
-    if (!found) locked = false;
+    const found = player();
     aim.style.borderColor = found ? "#61ff99" : "white";
     $("#hint").textContent = waiting
-      ? "Waiting for second player…"
-      : locked
-        ? "Move off the card to rearm"
-        : found
-          ? "TARGET LOCKED"
-          : "Aim at a bright magenta card";
+      ? lobby
+      : found === null
+        ? "Loading local pose model…"
+        : now - lastTag < 750
+          ? "TAGGED"
+          : found
+            ? "PLAYER IN SIGHT"
+            : "Center a consenting player";
   } else {
     aim.style.borderColor = "white";
     $("#hint").textContent = "";
@@ -473,7 +609,7 @@ function frame(now) {
           ? "BOSS  •  " + (15 - hits) + " HP"
           : "WAVE 0" + (hits < 5 ? 1 : 2)) +
         "  /  " +
-        (origin ? "TURN TO AIM" : "TAP TO SHOOT");
+        (room || origin ? "TURN TO AIM" : "TAP TO SHOOT");
     for (let d of drones) {
       let { g, i } = d;
       g.visible = !mode || now >= d.back;
@@ -498,8 +634,22 @@ function frame(now) {
       );
       if (boss)
         g.position.set(a * 1.4 * Math.sin(t * 1.8), Math.cos(t * 2), -12);
+      if (room) {
+        g.scale.multiplyScalar(0.12);
+        g.position
+          .set(
+            (boss ? 0 : i % 2 ? 0.38 : -0.38) + 0.22 * Math.sin(t * 1.5 + i),
+            (boss ? 1.3 : i < 2 ? 1.55 : 0.8) + 0.14 * Math.cos(t * 2 + i),
+            0.12 * Math.sin(t + i),
+          )
+          .applyQuaternion(room.rotation)
+          .add(room.position);
+        g.rotation.y = 2 * Math.atan2(room.rotation.y, room.rotation.w);
+      }
       g.rotation.z = 0.14 * Math.cos(t * 1.4 + i * 2);
-      g.rotation.y = 0.23 * Math.sin(t + i);
+      g.rotation.y =
+        (room ? 2 * Math.atan2(room.rotation.y, room.rotation.w) : 0) +
+        0.23 * Math.sin(t + i);
       d.rotors.forEach((r) => (r.rotation.y = t * 43));
       d.core.material.color.set(
         mode && d.fire - now < 1200 ? 0xffff55 : 0xff4211,
@@ -525,7 +675,10 @@ function frame(now) {
         parts.splice(j, 1);
       }
     }
-    renderer.render(solo ? ar : scene, camera);
+    if (room) {
+      renderer.setClearColor(0, 0);
+      renderer.clear();
+    } else renderer.render(solo ? ar : scene, camera);
   }
   if (mode) {
     weapon.draw(
@@ -538,18 +691,21 @@ function frame(now) {
     );
     if (reload && now >= reload) {
       reload = 0;
-      rounds = 12;
+      rounds = guns[index].capacity;
     }
-    $("#score").textContent = "HITS  " + hits + " / 15";
-    $("#time").textContent =
-      Math.max(0, Math.ceil((end - now) / 1000)) + " SEC";
+    $("#score").textContent = (team || "HITS") + "  " + hits + " / 15";
+    $("#time").textContent = waiting
+      ? "LOBBY"
+      : Math.max(0, Math.ceil((end - now) / 1000)) + " SEC";
     $("#hp").textContent =
       mode !== "tag"
         ? "ARMOR  " + health
         : socket
           ? "RIVAL " + opponent
           : "CAMERA • LOCAL";
-    $("#ammo").textContent = reload ? "RELOADING" : rounds + " / 12";
+    $("#ammo").textContent = reload
+      ? "RELOADING"
+      : guns[index].name + "  " + rounds + " / " + guns[index].capacity;
     if (!socket && (health <= 0 || now >= end))
       finish(health <= 0 ? "Armor depleted" : "Time up");
   }

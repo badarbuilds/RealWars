@@ -234,6 +234,106 @@
       line-height: 1.25;
     }
   }
+
+  #armory {
+    position: fixed;
+    inset: 0;
+    display: none;
+    padding: 4vw;
+    background: linear-gradient(#081520aa, transparent 45%, #08152088);
+    flex-direction: column;
+    justify-content: space-between;
+    pointer-events: none;
+  }
+  #armory > * {
+    pointer-events: auto;
+  }
+  #armory button {
+    width: auto;
+  }
+  #armory label {
+    padding: 8px;
+    background: #081520cf;
+    display: inline-block;
+  }
+  input,
+  select {
+    font: inherit;
+    border: 1px solid #68858d;
+    background: #0a212d;
+    color: white;
+    padding: 10px;
+    max-width: 100%;
+  }
+  #loadout {
+    color: #70ffda;
+  }
+  #room {
+    display: inline-block;
+    text-decoration: none;
+    color: #091820;
+    background: #82f3cd;
+    padding: 14px;
+    font-weight: 900;
+    cursor: pointer;
+  }
+  .modes {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+  .modes > *:is(button, a) {
+    width: 100%;
+    margin: 0;
+    font-size: 12px;
+    text-align: center;
+    padding: 13px 4px;
+  }
+  details {
+    margin-top: 8px;
+    padding: 9px;
+    background: #07171ef0;
+  }
+  summary {
+    cursor: pointer;
+    padding: 6px;
+  }
+  details input {
+    width: 100%;
+    margin: 4px 0;
+  }
+  #hud canvas {
+    z-index: -1;
+    pointer-events: none;
+  }
+  main {
+    padding: 4vh 5vw;
+  }
+  main section {
+    width: min(480px, 92vw);
+  }
+  main h1 {
+    font-size: clamp(44px, 7vw, 90px);
+  }
+  @media (max-height: 520px) {
+    main h1 {
+      font-size: 36px;
+      margin: 3px 0;
+    }
+    main p {
+      font-size: 12px;
+    }
+    main {
+      padding: 8px 5vw;
+    }
+    .modes > *:is(button, a),
+    #room {
+      padding: 9px 3px;
+    }
+    details {
+      padding: 4px;
+    }
+  }
 </style>
 <video hidden muted playsinline></video>
 <div id="hud">
@@ -250,18 +350,50 @@
   <section>
     <small>RW &nbsp; / &nbsp; SIGNAL YARD &nbsp; 01</small>
     <h1>REAL<b>WARS</b></h1>
+
     <p id="info">
-      Defend your room. Two drone waves, then a five-hit boss. Turn your phone
-      or tap a target.
+      Scan a floor to place drones in your room, or practice in the range.
     </p>
-    <button id="solo">01 &nbsp; SOLO AR</button
-    ><button id="range">02 &nbsp; LAUNCH DRONE RANGE &nbsp; &gt;</button>
-    <button id="cam">03 &nbsp; CAMERA TAG</button
-    ><button id="duel">04 &nbsp; TWO-PLAYER DUEL</button>
+    <div class="modes">
+      <a id="room" href="/open-room">ROOM AR</a>
+      <button id="solo">GYRO SOLO</button>
+      <button id="range">DRONE RANGE</button>
+      <button id="cam">PLAYER TAG</button>
+      <button id="loadout">ARMORY</button>
+      <button id="join">MULTIPLAYER</button>
+    </div>
+    <details id="lobby">
+      <summary>Match settings</summary>
+      <select id="size">
+        <option value="2">Duel</option>
+        <option value="3">3 player FFA</option>
+        <option value="4">4 player FFA</option>
+        <option value="6">3 vs 3</option>
+      </select>
+      <input
+        id="code"
+        placeholder="Shared room code (4–10 letters or digits)"
+        maxlength="10"
+      />
+      <input id="server" placeholder="Server hostname and port" />
+      <button id="duel">JOIN MATCH</button>
+    </details>
     <p>
-      18+ · Stay stationary in a clear private space. Camera Tag and Duel use
-      magenta cards.
+      18+ · Private space only. Stand still. Play with consenting friends. Teams
+      face each other in separate rows.
     </p>
   </section>
 </main>
+<div id="armory">
+  <div>
+    <small>ARMORY / 23</small><br /><select id="gun"></select>
+    <span id="spec"></span>
+  </div>
+  <div>
+    <label><input id="sight" type="checkbox" /> Optic</label
+    ><label><input id="muzzle" type="checkbox" /> Muzzle</label
+    ><label><input id="stock" type="checkbox" /> Stock</label>
+    <button id="equip">EQUIP</button>
+  </div>
+</div>
 <script src="bundle.js"></script>
