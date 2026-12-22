@@ -6,6 +6,22 @@ const serve = (req, res) => {
     "/index.html": "index.html",
     "/bundle.js": "bundle.js",
   }[req.url];
+  if (
+    /^\/[a-zA-Z0-9.-]+\.(wasm|bin|json|js)$/.test(req.url) &&
+    fs.existsSync(__dirname + "/public" + req.url)
+  ) {
+    const ext = req.url.split(".").pop();
+    res.setHeader(
+      "Content-Type",
+      {
+        js: "application/javascript",
+        wasm: "application/wasm",
+        json: "application/json",
+      }[ext] || "application/octet-stream",
+    );
+    fs.createReadStream(__dirname + "/public" + req.url).pipe(res);
+    return;
+  }
   if (!file) {
     res.writeHead(404).end();
     return;
@@ -32,19 +48,36 @@ new WebSocketServer({
   path: "/match",
   maxPayload: 128,
   verifyClient: ({ origin, req }) =>
+    origin === "https://appassets.androidplatform.net" ||
     origin === (secure ? "https://" : "http://") + req.headers.host,
 }).on("connection", (socket, req) => {
-  const code = new URL(req.url, "http://localhost").searchParams.get("room");
+  const params = new URL(req.url, "http://localhost").searchParams;
+  const code = params.get("room"),
+    size = Number(params.get("size") || 2);
+  if (![2, 3, 4, 6].includes(size)) return socket.close(1008, "Invalid size");
   if (!/^[A-Z0-9]{4,10}$/.test(code || ""))
     return socket.close(1008, "Invalid room");
-  const room = rooms.get(code) || { players: [], scores: [0, 0] };
-  if (room.players.length >= 2) return socket.close(1008, "Room full");
+  const room = rooms.get(code) || {
+    size,
+    players: [],
+    scores: Array(size === 6 ? 2 : size).fill(0),
+  };
+  if (size !== room.size) return socket.close(1008, "Room mode mismatch");
+  const side = (i) => (size === 6 ? i % 2 : i);
+  if (room.players.length >= size) return socket.close(1008, "Room full");
   rooms.set(code, room);
   const id = room.players.push(socket) - 1;
   const broadcast = (type) =>
     room.players.forEach((p, i) =>
       p.send(
-        JSON.stringify({ type, me: room.scores[i], them: room.scores[1 - i] }),
+        JSON.stringify({
+          type,
+          size,
+          count: room.players.length,
+          team: side(i),
+          me: room.scores[side(i)],
+          them: Math.max(...room.scores.filter((_, j) => j !== side(i))),
+        }),
       ),
     );
   const finish = (type) => {
@@ -55,8 +88,9 @@ new WebSocketServer({
     broadcast(type);
     room.players.forEach((p) => p.close());
   };
-  if (id === 0) {
-    socket.send('{"type":"wait"}');
+  if (id < size - 1) {
+    broadcast("wait");
+    clearTimeout(room.timer);
     room.timer = setTimeout(() => finish("timeout"), 90000);
   } else {
     clearTimeout(room.timer);
@@ -71,12 +105,12 @@ new WebSocketServer({
       !room.started ||
       room.finished ||
       now - room.started >= 60000 ||
-      now - previous < 200 ||
+      now - previous < 650 ||
       data.toString() !== "tag"
     )
       return;
     previous = now;
-    if (++room.scores[id] >= 15) finish("end");
+    if (++room.scores[side(id)] >= 15) finish("end");
     else broadcast("score");
   });
   socket.on("error", () => socket.terminate());
