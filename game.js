@@ -1,0 +1,400 @@
+import * as T from "three";
+const $ = (s) => document.querySelector(s),
+  video = $("video"),
+  menu = $("main"),
+  hud = $("#hud"),
+  aim = $("#aim");
+const scene = new T.Scene(),
+  camera = new T.PerspectiveCamera(58, 1, 0.05, 120),
+  renderer = new T.WebGLRenderer({ antialias: true });
+document.body.prepend(renderer.domElement);
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = T.PCFSoftShadowMap;
+scene.background = new T.Color(0xfed4ab);
+scene.fog = new T.FogExp2(0xb8c7c9, 0.034);
+scene.add(new T.HemisphereLight(0xe5f6ff, 0x998378, 1.65));
+const sun = new T.DirectionalLight(0xffdeb2, 3);
+sun.position.set(9, 14, -12);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, {
+  left: -24,
+  right: 24,
+  top: 24,
+  bottom: -24,
+});
+sun.shadow.bias = -0.0004;
+scene.add(sun);
+function box(parent, x, y, z, w, h, d, color, lit = false) {
+  let m = new T.Mesh(
+    new T.BoxGeometry(w, h, d),
+    lit
+      ? new T.MeshBasicMaterial({ color })
+      : new T.MeshStandardMaterial({ color, roughness: 0.67, metalness: 0.25 }),
+  );
+  m.position.set(x, y, z);
+  m.castShadow = !lit;
+  m.receiveShadow = true;
+  parent.add(m);
+  return m;
+}
+const steel = 0x273846,
+  orange = 0xf65821,
+  white = 0xe6e3cd;
+for (let i = -6; i <= 6; i++)
+  for (let j = 0; j < 14; j++) {
+    let c = (92 + Math.random() * 19) | 0;
+    box(scene, i * 4, -3.12, 5 - j * 4, 3.98, 0.2, 3.98, c * 65793 + 0x00090e);
+  }
+for (let i = -12; i <= 12; i++) {
+  let h = 4 + Math.random() * 18;
+  box(scene, i * 4, h / 2 - 3, -48, 3.8, h, 6, steel);
+  for (let j = 0; j < h - 2; j += 1.4)
+    box(scene, i * 4, j - 1, -44.9, 3, 0.4, 0.1, 0x89afb3);
+}
+for (let s of [-1, 1]) {
+  box(scene, s * 4, -3, -15, 0.12, 0.02, 36, 0xffad35);
+  for (let i = 0; i < 7; i++) {
+    let z = -i * 6;
+    box(scene, s * 12, 3, z, 0.55, 13, 0.55, steel);
+    box(scene, s * 10, 8, z, 6, 0.45, 0.5, steel).rotation.z = -s * 0.56;
+    box(scene, s * 11.6, 3, z, 0.12, 3, 0.1, 0xbfffff, true);
+    for (let j = 0; j < (i % 3 === 0 ? 2 : 1); j++) {
+      let y = -1.56 + j * 2.95,
+        col = (i + j + s + 1) % 2 ? 0xa73d1b : 0x245065;
+      box(scene, s * 10, y, z, 3, 2.88, 5.8, col);
+      for (let n = -8; n <= 8; n++)
+        box(scene, s * 8.48, y, z + n * 0.32, 0.11, 2.7, 0.12, col);
+      for (let n of [-1, 1])
+        box(scene, s * 10 + n * 0.7, y, z + 2.94, 0.06, 2.7, 0.08, white);
+    }
+    box(scene, s * 4.5, -3, z, 0.6, 0.02, 0.2, white);
+  }
+}
+for (let i = 0; i < 7; i++) box(scene, 0, 9.5, -6 * i, 25, 0.6, 0.6, steel);
+for (let s of [-1, 1]) box(scene, s * 8, 9.85, -17, 10, 0.25, 42, steel);
+const drones = [],
+  parts = [];
+function drone(i) {
+  let g = new T.Group();
+  scene.add(g);
+  box(g, 0, 0, 0, 1.36, 0.82, 0.94, steel);
+  box(g, 0, 0.39, 0, 1.58, 0.17, 1, white);
+  box(g, 0, -0.38, 0, 1.2, 0.13, 1, orange);
+  let core = new T.Mesh(
+    new T.SphereGeometry(0.34, 24, 16),
+    new T.MeshBasicMaterial({ color: 0xff4211 }),
+  );
+  core.position.z = 0.48;
+  g.add(core);
+  box(g, 0, 0, 0.81, 0.3, 0.09, 0.04, 0xffefac, true);
+  let rotors = [];
+  for (let s of [-1, 1]) {
+    box(g, s * 0.96, 0, 0, 0.8, 0.22, 0.34, white);
+    box(g, s * 1.32, 0.1, 0, 0.32, 0.42, 0.32, orange);
+    let ring = new T.Mesh(
+      new T.TorusGeometry(0.57, 0.064, 8, 36),
+      new T.MeshStandardMaterial({ color: steel }),
+    );
+    ring.rotation.x = Math.PI / 2;
+    ring.position.set(s * 1.32, 0.33, 0);
+    g.add(ring);
+    rotors.push(box(g, s * 1.32, 0.33, 0, 1.1, 0.055, 0.11, steel));
+  }
+  drones.push({ g, i, rotors, core });
+}
+for (let i = 0; i < 4; i++) drone(i);
+let mode = "",
+  hits,
+  shots,
+  health,
+  rounds,
+  reload,
+  end,
+  lastShot = 0,
+  x = 0,
+  y = 0,
+  audio,
+  locked = false,
+  pending = false;
+function resize() {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+  move(innerWidth / 2, innerHeight / 2);
+}
+function move(a, b) {
+  x = a;
+  y = b;
+  aim.style.left = x + "px";
+  aim.style.top = y + "px";
+}
+onresize = resize;
+resize();
+function sound(f, d) {
+  if (!audio) return;
+  let o = audio.createOscillator(),
+    v = audio.createGain(),
+    t = audio.currentTime;
+  o.type = "triangle";
+  o.frequency.setValueAtTime(f, t);
+  o.frequency.exponentialRampToValueAtTime(f * 0.22, t + d);
+  v.gain.setValueAtTime(0.25, t);
+  v.gain.exponentialRampToValueAtTime(0.001, t + d);
+  o.connect(v).connect(audio.destination);
+  o.start();
+  o.stop(t + d);
+}
+function start(kind) {
+  audio ??= new AudioContext();
+  audio.resume();
+  mode = kind;
+  hits = shots = reload = 0;
+  rounds = 12;
+  health = 100;
+  end = performance.now() + 60000;
+  drones.forEach((d) => {
+    d.back = 0;
+    d.fire = performance.now() + 5000 + d.i * 1300;
+  });
+  menu.style.display = "none";
+  hud.style.display = "block";
+  document.body.style.cursor = "none";
+  video.hidden = mode !== "tag";
+  locked = false;
+}
+$("#range").onclick = () => start("range");
+$("#cam").onclick = async () => {
+  if (pending) return;
+  pending = true;
+  $("#range").disabled = true;
+  try {
+    video.srcObject = await navigator.mediaDevices.getUserMedia({
+      video: true,
+      audio: false,
+    });
+    await video.play();
+    start("tag");
+  } catch {
+    stopVideo();
+    $("#info").textContent =
+      "Camera unavailable. Allow camera access on localhost or try the drone range.";
+  } finally {
+    pending = false;
+    $("#range").disabled = false;
+  }
+};
+function stopVideo() {
+  video.srcObject?.getTracks().forEach((t) => t.stop());
+  video.srcObject = null;
+}
+function finish(title) {
+  stopVideo();
+  mode = "";
+  video.hidden = true;
+  menu.style.display = "flex";
+  hud.style.display = "none";
+  document.body.style.cursor = "";
+  $("#info").textContent =
+    title +
+    " • " +
+    hits +
+    "/15 hits • " +
+    Math.round((100 * hits) / Math.max(1, shots)) +
+    "% accuracy";
+}
+function load() {
+  if (!reload && rounds < 12) {
+    reload = performance.now() + 1200;
+    sound(310, 0.22);
+  }
+}
+onkeydown = (e) => {
+  if (mode) {
+    if (e.key === "Escape") finish("Session ended");
+    if (e.key.toLowerCase() === "r") load();
+  }
+};
+onpointermove = (e) => move(e.clientX, e.clientY);
+const ray = new T.Raycaster(),
+  sample = document.createElement("canvas");
+sample.width = sample.height = 24;
+const ctx = sample.getContext("2d", { willReadFrequently: true });
+function marker() {
+  if (!video.videoWidth) return false;
+  let scale = Math.max(
+    innerWidth / video.videoWidth,
+    innerHeight / video.videoHeight,
+  );
+  ctx.clearRect(0, 0, 24, 24);
+  ctx.drawImage(
+    video,
+    video.videoWidth / 2 + (x - innerWidth / 2 - 12) / scale,
+    video.videoHeight / 2 + (y - innerHeight / 2 - 12) / scale,
+    24 / scale,
+    24 / scale,
+    0,
+    0,
+    24,
+    24,
+  );
+  let a = ctx.getImageData(0, 0, 24, 24).data,
+    n = 0;
+  for (let i = 0; i < a.length; i += 4)
+    if (
+      a[i] > 110 &&
+      a[i + 2] > 85 &&
+      a[i] > a[i + 1] * 1.45 &&
+      a[i + 2] > a[i + 1] * 1.35
+    )
+      n++;
+  return n > 180;
+}
+onpointerdown = (e) => {
+  if (!mode || e.button !== 0 || reload) return;
+  move(e.clientX, e.clientY);
+  let now = performance.now();
+  if (now - lastShot < 165) return;
+  lastShot = now;
+  shots++;
+  rounds--;
+  sound(160, 0.17);
+  aim.animate([{ scale: "1.35" }, { scale: "1" }], 150);
+  let hit = false;
+  if (mode === "tag") {
+    if (!locked && marker()) {
+      hit = true;
+      locked = true;
+    }
+  } else {
+    ray.setFromCamera(
+      new T.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2),
+      camera,
+    );
+    let obj = ray.intersectObjects(
+      drones.filter((d) => d.g.visible).map((d) => d.g),
+      true,
+    )[0]?.object;
+    let d = drones.find((d) => d.g === obj?.parent);
+    if (d) {
+      hit = true;
+      d.g.visible = false;
+      d.back = now + 1150;
+      d.fire = now + 6500;
+      for (let i = 0; i < 22; i++) {
+        let p = box(
+          scene,
+          0,
+          0,
+          0,
+          0.055,
+          0.055,
+          0.23,
+          i % 2 ? orange : 0xffef91,
+          true,
+        );
+        p.position.copy(d.g.position);
+        parts.push({
+          p,
+          v: new T.Vector3(
+            Math.random() - 0.5,
+            Math.random() - 0.35,
+            Math.random() - 0.5,
+          ).multiplyScalar(10),
+          until: now + 550,
+        });
+      }
+    }
+  }
+  if (hit) {
+    hits++;
+    sound(1100, 0.26);
+    hud.animate(
+      [{ background: "#60ffbf33" }, { background: "transparent" }],
+      200,
+    );
+  }
+  if (hits >= 15) finish("Mission complete");
+  else if (!rounds) load();
+};
+let prev = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  let t = now / 1000,
+    dt = Math.min(0.05, (now - prev) / 1000);
+  prev = now;
+  if (mode === "tag") {
+    let found = marker();
+    if (!found) locked = false;
+    aim.style.borderColor = found ? "#61ff99" : "white";
+    $("#hint").textContent = locked
+      ? "Move off the card to rearm"
+      : found
+        ? "TARGET LOCKED"
+        : "Aim at a bright magenta card";
+  } else {
+    aim.style.borderColor = "white";
+    $("#hint").textContent = "";
+    camera.position.x = mode ? 0 : -3;
+    for (let d of drones) {
+      let { g, i } = d;
+      g.visible = !mode || now >= d.back;
+      let z = mode ? 10 + i * 3 : 9 + i * 4;
+      let a = mode ? Math.min(camera.aspect, 1.7) : 1.5;
+      g.position.set(
+        mode
+          ? z *
+              a *
+              ((i % 2 ? 1 : -1) * 0.215 + 0.12 * Math.sin(t * 1.4 + i * 2))
+          : i === 0
+            ? 1.2
+            : 3 + i * 1.7,
+        (i < 2 ? 0.9 : -1.4) + 0.66 * Math.sin(t * 1.9 + i * 4),
+        -z,
+      );
+      g.rotation.z = 0.14 * Math.cos(t * 1.4 + i * 2);
+      g.rotation.y = 0.23 * Math.sin(t + i);
+      d.rotors.forEach((r) => (r.rotation.y = t * 43));
+      d.core.material.color.set(
+        mode && d.fire - now < 1200 ? 0xffff55 : 0xff4211,
+      );
+      if (mode && now > d.fire) {
+        health -= 10;
+        d.fire = now + 6400;
+        sound(85, 0.4);
+        hud.animate(
+          [{ background: "#ff200066" }, { background: "transparent" }],
+          320,
+        );
+      }
+    }
+    for (let j = parts.length - 1; j >= 0; j--) {
+      let { p, v, until } = parts[j];
+      p.position.addScaledVector(v, dt);
+      v.y -= 15 * dt;
+      if (now > until) {
+        scene.remove(p);
+        p.geometry.dispose();
+        p.material.dispose();
+        parts.splice(j, 1);
+      }
+    }
+    renderer.render(scene, camera);
+  }
+  if (mode) {
+    if (reload && now >= reload) {
+      reload = 0;
+      rounds = 12;
+      sound(540, 0.12);
+    }
+    $("#score").textContent = "HITS  " + hits + " / 15";
+    $("#time").textContent = Math.ceil((end - now) / 1000) + " SEC";
+    $("#hp").textContent =
+      mode === "range" ? "ARMOR  " + health : "CAMERA • LOCAL";
+    $("#ammo").textContent = reload ? "RELOADING" : rounds + " / 12";
+    if (health <= 0 || now >= end)
+      finish(health <= 0 ? "Armor depleted" : "Time up");
+  }
+}
+requestAnimationFrame(frame);
