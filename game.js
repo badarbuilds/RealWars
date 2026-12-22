@@ -80,6 +80,36 @@ for (let s of [-1, 1]) {
 }
 for (let i = 0; i < 7; i++) box(scene, 0, 9.5, -6 * i, 25, 0.6, 0.6, steel);
 for (let s of [-1, 1]) box(scene, s * 8, 9.85, -17, 10, 0.25, 42, steel);
+const ar = new T.Scene();
+ar.add(new T.HemisphereLight(0xfffaff, 0x797180, 2), sun.clone());
+let zoom = false,
+  ads = 0,
+  origin = null;
+const orientation = new T.Quaternion();
+function motion(e) {
+  if (mode !== "solo" || e.alpha == null || e.beta == null || e.gamma == null)
+    return;
+  const r = Math.PI / 180;
+  orientation
+    .setFromEuler(new T.Euler(e.beta * r, e.alpha * r, -e.gamma * r, "YXZ"))
+    .multiply(
+      new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), -Math.PI / 2),
+    )
+    .multiply(
+      new T.Quaternion().setFromAxisAngle(
+        new T.Vector3(0, 0, 1),
+        -(screen.orientation?.angle ?? window.orientation ?? 0) * r,
+      ),
+    );
+  origin ??= orientation.clone().invert();
+  camera.quaternion.copy(origin).multiply(orientation);
+}
+$("#ads").onclick = () => {
+  zoom = !zoom;
+  $("#ads").classList.toggle("active", zoom);
+  move(innerWidth / 2, innerHeight / 2);
+};
+$("#solo").onclick = () => openCamera(null, true);
 const drones = [],
   parts = [];
 function drone(i) {
@@ -142,6 +172,8 @@ function start(kind) {
   audio ??= new AudioContext();
   audio.resume();
   mode = kind;
+  if (kind === "solo") window.addEventListener("deviceorientation", motion);
+  for (const d of drones) (kind === "solo" ? ar : scene).add(d.g);
   move(innerWidth / 2, innerHeight / 2);
   lastShot = -1000;
   opponent = 0;
@@ -156,7 +188,7 @@ function start(kind) {
   menu.style.display = "none";
   hud.style.display = "block";
   document.body.style.cursor = "none";
-  video.hidden = mode !== "tag";
+  video.hidden = mode === "range";
   locked = false;
 }
 $("#range").onclick = () => start("range");
@@ -215,19 +247,21 @@ function connect(code) {
       finish(m.type === "left" ? "Opponent left" : "Room timed out");
   };
 }
-async function openCamera(code) {
+async function openCamera(code, solo = false) {
   if (pending) return;
   pending = true;
   audio ??= new AudioContext();
   audio.resume();
   $("#range").disabled = true;
   try {
+    if (solo && window.DeviceOrientationEvent?.requestPermission)
+      await DeviceOrientationEvent.requestPermission().catch(() => {});
     video.srcObject = await navigator.mediaDevices.getUserMedia({
       video: { facingMode: { ideal: "environment" } },
       audio: false,
     });
     await video.play();
-    start("tag");
+    start(solo ? "solo" : "tag");
     if (code) connect(code);
   } catch {
     stopVideo();
@@ -252,6 +286,17 @@ function finish(title) {
   if (title.startsWith("Victory") || title === "Mission complete")
     effect(audio, "win");
   stopVideo();
+  window.removeEventListener("deviceorientation", motion);
+  camera.quaternion.identity();
+  origin = null;
+  zoom = false;
+  ads = 0;
+  $("#ads").classList.remove("active");
+  video.style.transform = "";
+  for (const d of drones) {
+    scene.add(d.g);
+    d.g.scale.setScalar(1);
+  }
   mode = "";
   video.hidden = true;
   menu.style.display = "flex";
@@ -289,10 +334,9 @@ sample.width = sample.height = 24;
 const ctx = sample.getContext("2d", { willReadFrequently: true });
 function marker() {
   if (!video.videoWidth) return false;
-  let scale = Math.max(
-    innerWidth / video.videoWidth,
-    innerHeight / video.videoHeight,
-  );
+  let scale =
+    (Math.tan((29 * Math.PI) / 180) / Math.tan((camera.fov * Math.PI) / 360)) *
+    Math.max(innerWidth / video.videoWidth, innerHeight / video.videoHeight);
   ctx.clearRect(0, 0, 24, 24);
   ctx.drawImage(
     video,
@@ -320,7 +364,7 @@ function marker() {
 onpointerdown = (e) => {
   if (!mode || waiting || e.button !== 0 || reload) return;
   if (e.target.closest?.("button") && e.target.id !== "fire") return;
-  if (e.target.id !== "fire" && (mode === "range" || e.pointerType === "mouse"))
+  if (e.target.id !== "fire" && (mode !== "tag" || e.pointerType === "mouse"))
     move(e.clientX, e.clientY);
   else if (e.pointerType !== "mouse") move(innerWidth / 2, innerHeight / 2);
   let now = performance.now();
@@ -350,11 +394,11 @@ onpointerdown = (e) => {
     if (d) {
       hit = true;
       d.g.visible = false;
-      d.back = now + 1150;
-      d.fire = now + 6500;
+      d.back = now + (mode === "solo" && hits >= 10 ? 280 : 1150);
+      if (mode !== "solo" || hits < 10) d.fire = now + 6500;
       for (let i = 0; i < 22; i++) {
         let p = box(
-          scene,
+          mode === "solo" ? ar : scene,
           0,
           0,
           0,
@@ -395,6 +439,15 @@ function frame(now) {
   let t = now / 1000,
     dt = Math.min(0.05, (now - prev) / 1000);
   prev = now;
+  ads = T.MathUtils.damp(ads, zoom ? 1 : 0, 16, dt);
+  camera.fov = 58 - 18 * ads;
+  camera.updateProjectionMatrix();
+  if (!video.hidden)
+    video.style.transform =
+      "scale(" +
+      Math.tan((29 * Math.PI) / 180) / Math.tan((camera.fov * Math.PI) / 360) +
+      ")";
+
   if (mode === "tag") {
     renderer.setClearColor(0, 0);
     renderer.clear();
@@ -412,9 +465,24 @@ function frame(now) {
     aim.style.borderColor = "white";
     $("#hint").textContent = "";
     camera.position.x = mode ? 0 : -3;
+    const solo = mode === "solo",
+      boss = solo && hits >= 10;
+    if (solo)
+      $("#hint").textContent =
+        (boss
+          ? "BOSS  •  " + (15 - hits) + " HP"
+          : "WAVE 0" + (hits < 5 ? 1 : 2)) +
+        "  /  " +
+        (origin ? "TURN TO AIM" : "TAP TO SHOOT");
     for (let d of drones) {
       let { g, i } = d;
       g.visible = !mode || now >= d.back;
+      if (solo && i >= (boss ? 1 : hits < 5 ? 2 : 4)) {
+        g.visible = false;
+        d.fire = now + 4000;
+        continue;
+      }
+      g.scale.setScalar(boss ? 1.65 : 1);
       let z = mode ? 10 + i * 3 : 9 + i * 4;
       let a = mode ? Math.min(camera.aspect, 1.7) : 1.5;
       g.position.set(
@@ -428,6 +496,8 @@ function frame(now) {
         (i < 2 ? 0.9 : -1.4) + 0.66 * Math.sin(t * 1.9 + i * 4),
         -z,
       );
+      if (boss)
+        g.position.set(a * 1.4 * Math.sin(t * 1.8), Math.cos(t * 2), -12);
       g.rotation.z = 0.14 * Math.cos(t * 1.4 + i * 2);
       g.rotation.y = 0.23 * Math.sin(t + i);
       d.rotors.forEach((r) => (r.rotation.y = t * 43));
@@ -435,8 +505,8 @@ function frame(now) {
         mode && d.fire - now < 1200 ? 0xffff55 : 0xff4211,
       );
       if (mode && now > d.fire) {
-        health -= 10;
-        d.fire = now + 6400;
+        health -= boss ? 25 : 10;
+        d.fire = now + (boss ? 2300 : 6400);
         effect(audio, "damage");
         hud.animate(
           [{ background: "#ff200066" }, { background: "transparent" }],
@@ -449,13 +519,13 @@ function frame(now) {
       p.position.addScaledVector(v, dt);
       v.y -= 15 * dt;
       if (now > until) {
-        scene.remove(p);
+        p.removeFromParent();
         p.geometry.dispose();
         p.material.dispose();
         parts.splice(j, 1);
       }
     }
-    renderer.render(scene, camera);
+    renderer.render(solo ? ar : scene, camera);
   }
   if (mode) {
     weapon.draw(
@@ -464,6 +534,7 @@ function frame(now) {
       camera.aspect,
       Math.max(0, 1 - (now - lastShot) / 195),
       reload ? Math.min(1, 1 - (reload - now) / 1200) : 0,
+      ads,
     );
     if (reload && now >= reload) {
       reload = 0;
@@ -473,7 +544,7 @@ function frame(now) {
     $("#time").textContent =
       Math.max(0, Math.ceil((end - now) / 1000)) + " SEC";
     $("#hp").textContent =
-      mode === "range"
+      mode !== "tag"
         ? "ARMOR  " + health
         : socket
           ? "RIVAL " + opponent

@@ -159,23 +159,26 @@ export function createWeapon() {
     burst.add(spark);
   }
   return {
-    draw(renderer, now, aspect, kick, reload) {
+    draw(renderer, now, aspect, kick, reload, ads = 0) {
       if (eye.aspect !== aspect) {
         eye.aspect = aspect;
         eye.updateProjectionMatrix();
       }
       const dip = Math.sin(Math.PI * reload),
         t = now * 0.001,
-        scale = Math.min(1, aspect);
+        scale = Math.min(1, aspect),
+        sight = T.MathUtils.smoothstep(ads, 0, 1),
+        hip = 1 - sight;
+      // Center the open optic while leaving the front post below the reticle.
       body.position.set(
-        0.34 * scale + 0.005 * Math.cos(1.7 * t),
-        -0.347 + 0.006 * Math.sin(2 * t) - 0.076 * dip,
-        -0.84 + 0.075 * kick,
+        hip * (0.34 * scale + 0.005 * Math.cos(1.7 * t)),
+        hip * (-0.347 + 0.006 * Math.sin(2 * t)) - 0.205 * sight - 0.076 * dip,
+        -0.84 + 0.15 * sight + 0.075 * kick,
       );
       body.rotation.set(
-        0.142 + 0.09 * kick - 0.13 * dip,
-        0.193 * scale + 0.15 * dip,
-        -0.05 + 0.72 * dip,
+        0.142 * hip + (0.09 - 0.06 * sight) * kick - 0.13 * dip,
+        0.193 * scale * hip + 0.15 * dip,
+        -0.05 * hip + 0.72 * dip,
       );
       cell.position.set(0, -0.24 - 0.4 * dip ** 3, -0.27);
       const flare = Math.max(0, (kick - 0.47) / 0.53);

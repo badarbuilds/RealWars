@@ -199,6 +199,41 @@
       font-size: 14px;
     }
   }
+  #controls button {
+    padding: 10px;
+  }
+  #controls #ads.active {
+    background: #db5226;
+  }
+  @media (max-width: 440px) {
+    #controls {
+      gap: 5px;
+    }
+    #hud button {
+      font-size: 11px;
+      padding: 8px;
+    }
+    #controls #fire {
+      height: 58px;
+      width: 58px;
+    }
+  }
+  @media (max-height: 480px) {
+    main {
+      padding: 8px 5vw;
+    }
+    section {
+      width: 75vw;
+    }
+    section button {
+      width: 48%;
+      font-size: 11px;
+      padding: 10px 5px;
+    }
+    section p {
+      line-height: 1.25;
+    }
+  }
 </style>
 <video hidden muted playsinline></video>
 <div id="hud">
@@ -207,7 +242,7 @@
   <div id="aim"></div>
   <div id="controls">
     <button id="quit">EXIT</button><button id="refill">RELOAD</button
-    ><button id="fire">FIRE</button>
+    ><button id="ads">AIM</button><button id="fire">FIRE</button>
   </div>
   <footer><span id="hp"></span><span id="ammo"></span></footer>
 </div>
@@ -216,15 +251,16 @@
     <small>RW &nbsp; / &nbsp; SIGNAL YARD &nbsp; 01</small>
     <h1>REAL<b>WARS</b></h1>
     <p id="info">
-      Clear 15 drones in 60 seconds. Hit the drones before they fire. Or tag a
-      moving magenta card with the rear camera.
+      Defend your room. Two drone waves, then a five-hit boss. Turn your phone
+      or tap a target.
     </p>
-    <button id="range">01 &nbsp; LAUNCH DRONE RANGE &nbsp; &gt;</button>
-    <button id="cam">02 &nbsp; CAMERA TAG</button
-    ><button id="duel">03 &nbsp; TWO-PLAYER DUEL</button>
+    <button id="solo">01 &nbsp; SOLO AR</button
+    ><button id="range">02 &nbsp; LAUNCH DRONE RANGE &nbsp; &gt;</button>
+    <button id="cam">03 &nbsp; CAMERA TAG</button
+    ><button id="duel">04 &nbsp; TWO-PLAYER DUEL</button>
     <p>
-      Tap drones or aim your phone at a magenta card and press FIRE. Duel
-      requires a room server.
+      18+ · Stay stationary in a clear private space. Camera Tag and Duel use
+      magenta cards.
     </p>
   </section>
 </main>
