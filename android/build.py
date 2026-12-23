@@ -22,12 +22,12 @@ def package(platform, tools, key, ecj, work):
     aapt = tools / ("aapt2" + exe)
     align = tools / ("zipalign" + exe)
     signer = [java, "-jar", tools / "lib/apksigner.jar"]
-    sources = [HERE / "MainActivity.java", HERE / "RoomServer.java"]
+    sources = sorted(HERE.glob("*.java"))
     classes, dex = work / "classes", work / "dex"
     classes.mkdir()
     dex.mkdir()
     compiler = [java, "-jar", ecj] if ecj else ["javac"]
-    run(*compiler, "-source", "8", "-target", "8", "-bootclasspath", platform,
+    run(*compiler, "-source", "8", "-target", "8", "-bootclasspath", os.pathsep.join([str(platform), str(tools / "core-lambda-stubs.jar")]),
         "-d", classes, *sources)
     run(java, "-cp", tools / "lib/d8.jar", "com.android.tools.r8.D8",
         "--min-api", "26", "--lib", platform, "--output", dex, *classes.rglob("*.class"))

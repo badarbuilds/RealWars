@@ -1,6 +1,6 @@
 # RealWars APK from a PC
 
-The app runs the bundled game inside Android System WebView in landscape. It requires Android 8.0+ (API 26), OpenGL ES 3.0 and an up-to-date WebView with hardware acceleration and WebGL enabled. Camera modes need camera permission. Motion controls need compatible sensors. The multiplayer server runs separately.
+The app runs the bundled game inside Android System WebView in landscape. It requires Android 8.0+ (API 26), OpenGL ES 3.0 and an up-to-date WebView with hardware acceleration and WebGL enabled. Camera modes need camera permission. Motion controls need compatible sensors. The APK includes a private LAN match server. See the [phone hosting instructions](../README.md).
 
 ## Command-line build
 
@@ -23,7 +23,7 @@ A local test key is generated under `~/.android/realwars-test.p12`. Keep it outs
 
 Transfer the APK to your test device or use `adb install -r dist/RealWars.apk` with an authorized USB debugging connection. For a physical smoke test, stand still in a safe, well-lit private space with consenting adults. Check the touch controls, accept the camera prompt for a camera mode, turn gently in place, and confirm the camera indicator goes away on leaving the round. Denying camera access should still allow the non-camera range.
 
-The local document uses `https://appassets.androidplatform.net/index.html` as a secure origin. Android serves these assets directly from the APK. Only this origin may request video capture. The app never requests microphone access. Ordinary orientation events use Android's default sensor rate. A remote server must use WSS with a trusted certificate and allow this origin if it filters WebSocket origins. The WebView disallows cleartext networking. A tapped external HTTPS link opens in the default browser.
+The local document uses `https://appassets.androidplatform.net/index.html` as a secure origin. Android serves these assets directly from the APK. Only this origin may request video capture. The app never requests microphone access. Gyro Solo uses Android rotation-vector samples. Multiplayer uses a native TCP bridge restricted to the bundled game page. Use a trusted network because LAN messages are unencrypted. The WebView disallows cleartext networking. A tapped external HTTPS link opens in the default browser.
 
 ## Local Room AR handoff
 

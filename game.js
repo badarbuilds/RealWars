@@ -1,5 +1,6 @@
+import { flight, direction } from "./flight.js";
 import { createWeapon } from "./weapon.js";
-import { detect, stopDetector } from "./players.js";
+import { detect, stopDetector, teamStatus } from "./players.js";
 import { guns } from "./arsenal.js";
 import { openRoom } from "./room.js";
 import { effect, preload } from "./audio.js";
@@ -97,8 +98,29 @@ ar.add(new T.HemisphereLight(0xfffaff, 0x797180, 2), sun.clone());
 let zoom = false,
   ads = 0,
   origin = null;
+let nativeSample = false,
+  orientationStart = 0;
+const spin = new T.Quaternion(),
+  axisZ = new T.Vector3(0, 0, 1);
+function readAttitude() {
+  const value = window.Attitude?.read();
+  if (!value) return;
+  const q = value.split(",").map(Number);
+  if (q.length !== 5 || !q.every(Number.isFinite)) return;
+  if (!nativeSample) {
+    nativeSample = true;
+    origin = null;
+  }
+  orientation
+    .set(...q.slice(0, 4))
+    .normalize()
+    .multiply(spin.setFromAxisAngle(axisZ, (-q[4] * Math.PI) / 2));
+  origin ??= orientation.clone().invert();
+  camera.quaternion.copy(origin).multiply(orientation);
+}
 const orientation = new T.Quaternion();
 function motion(e) {
+  if (nativeSample || room) return;
   if (mode !== "solo" || e.alpha == null || e.beta == null || e.gamma == null)
     return;
   const r = Math.PI / 180;
@@ -198,6 +220,58 @@ function move(a, b) {
 onresize = resize;
 resize();
 const apk = location.hostname === "appassets.androidplatform.net";
+const lan = !!window.Lan;
+let hosting = false,
+  codeText = "";
+$("#server").hidden = lan;
+$("#host").onclick = () => {
+  if (lan) {
+    openCamera({ host: true });
+    return;
+  }
+  $("#code").value = crypto
+    .getRandomValues(new Uint32Array(1))[0]
+    .toString(36)
+    .padStart(7, "0")
+    .toUpperCase();
+  $("#duel").click();
+};
+$("#cancelMatch").onclick = () => finish("Session ended");
+$("#startMatch").onclick = () => window.Lan?.start();
+$("#again").onclick = () => {
+  $("#results").hidden = true;
+  $("#lobby").open = false;
+  menu.style.display = "flex";
+};
+function showLobby(m) {
+  codeText = m.code || codeText;
+  $("#matchPanel").hidden = false;
+  hud.style.display = "none";
+  document.body.style.cursor = "";
+  $("#roomCode").textContent = codeText;
+  $("#matchStatus").textContent =
+    team +
+    " · " +
+    m.count +
+    "/" +
+    m.size +
+    " ready" +
+    (m.size === 6
+      ? " · Wear " + (team === "BLUE" ? "blue" : "yellow or orange") + " on top"
+      : "");
+  $("#roster").replaceChildren(
+    ...Array.from({ length: m.size }, (_, i) => {
+      const slot = document.createElement("span");
+      slot.className =
+        i >= m.count ? "empty" : m.size === 6 && i % 2 ? "amber" : "blue";
+      slot.textContent =
+        i >= m.count ? "OPEN" : i === m.id ? "YOU" : "P" + (i + 1);
+      return slot;
+    }),
+  );
+  $("#startMatch").hidden = !hosting;
+  $("#startMatch").disabled = m.count !== m.size;
+}
 $("#server").value = apk ? "" : location.host;
 $("#join").onclick = () => {
   $("#lobby").open = true;
@@ -262,6 +336,11 @@ if (!apk)
         },
         render(time, r, canPlace) {
           if (!room || !mode) return;
+          if (r.lost) {
+            $("#hint").textContent = "TRACKING LOST · Scan the floor again";
+            if (r.placed && !paused) togglePause();
+            return;
+          }
           if (!r.placed) {
             drones.forEach((d) => (d.g.visible = false));
             $("#hint").textContent = canPlace
@@ -305,8 +384,12 @@ function start(kind) {
   $("#pause").hidden = false;
   $("#pulse").disabled = false;
   $("#pulse").textContent = "EMP ×2";
-  if (!room && kind === "solo")
+  if (!room && kind === "solo") {
+    nativeSample = false;
+    orientationStart = performance.now();
+    window.Attitude?.enable(true);
     window.addEventListener("deviceorientation", motion);
+  }
   for (const d of drones) (kind === "solo" ? ar : scene).add(d.g);
   move(innerWidth / 2, innerHeight / 2);
   lastShot = -1000;
@@ -325,12 +408,23 @@ function start(kind) {
   video.hidden = !!room || mode === "range";
 }
 $("#range").onclick = () => {
-  if (!roomStarting) start("range");
+  if (!roomStarting && !pending) start("range");
 };
 $("#cam").onclick = () => openCamera();
 $("#duel").onclick = () => {
   const code = $("#code").value.trim().toUpperCase(),
     host = $("#server").value.trim();
+  if (lan) {
+    const clean = code.replace(/[ -]/g, "");
+    if (!/^[A-Z0-9]{12}$/.test(clean)) {
+      $("#code").setCustomValidity("Enter the 12 character room code");
+      $("#code").reportValidity();
+      $("#code").oninput = () => $("#code").setCustomValidity("");
+      return;
+    }
+    openCamera({ host: false, code: clean });
+    return;
+  }
   if (
     !/^[A-Z0-9]{4,10}$/.test(code) ||
     !/^[-a-z0-9.]+(:[0-9]{1,5})?$/i.test(host)
@@ -358,6 +452,20 @@ function connect(url) {
   $("#pause").hidden = true;
   waiting = true;
   lobby = "Connecting…";
+  hosting = typeof url === "object" && url.host;
+  codeText = typeof url === "object" ? url.code || "" : $("#code").value;
+  if (typeof url === "object") {
+    const peer = (socket = {
+      send: () => window.Lan.tag(),
+      close: () => window.Lan.leave(),
+    });
+    window.onLanEvent = (m) => {
+      if (socket === peer) handleMatch(m);
+    };
+    if (hosting) window.Lan.host(Number($("#size").value));
+    else window.Lan.join(url.code);
+    return;
+  }
   const peer = (socket = new WebSocket(url));
   peer.onclose = (e) => {
     if (socket === peer)
@@ -365,32 +473,39 @@ function connect(url) {
   };
   peer.onmessage = (e) => {
     if (socket !== peer) return;
-    const m = JSON.parse(e.data);
-    team = m.size === 6 ? (m.team ? "AMBER" : "BLUE") : "P" + (m.team + 1);
-    if (m.type === "wait") {
-      lobby = team + " · " + m.count + "/" + m.size + " joined";
-      return;
-    }
-    if (m.type === "start") {
-      waiting = false;
-      end = performance.now() + (mode === "solo" ? 110000 : 60000);
-    }
-    if (m.them > opponent) {
-      effect(audio, "damage");
-      hud.animate(
-        [{ background: "#f303" }, { background: "transparent" }],
-        350,
-      );
-    }
-    hits = m.me;
-    opponent = m.them;
-    if (m.type === "end")
-      finish(
-        hits === opponent ? "Draw" : hits > opponent ? "Victory" : "Defeat",
-      );
-    if (m.type === "left" || m.type === "timeout")
-      finish(m.type === "left" ? "Opponent left" : "Room timed out");
+    handleMatch(JSON.parse(e.data));
   };
+}
+function handleMatch(m) {
+  if (m.type === "error") {
+    finish(m.reason || "Connection failed");
+    return;
+  }
+  team = m.size === 6 ? (m.team ? "AMBER" : "BLUE") : "P" + (m.team + 1);
+  if (m.type === "wait") {
+    showLobby(m);
+    lobby = team + " · " + m.count + "/" + m.size + " joined";
+    return;
+  }
+  if (m.type === "start") {
+    $("#matchPanel").hidden = true;
+    hud.style.display = "block";
+    document.body.style.cursor = "none";
+    effect(audio, "ready");
+    autoFire = null;
+    waiting = false;
+    end = performance.now() + (mode === "solo" ? 110000 : 60000);
+  }
+  if (m.them > opponent) {
+    effect(audio, "damage");
+    hud.animate([{ background: "#f303" }, { background: "transparent" }], 350);
+  }
+  hits = m.me;
+  opponent = m.them;
+  if (m.type === "end")
+    finish(hits === opponent ? "Draw" : hits > opponent ? "Victory" : "Defeat");
+  if (m.type === "left" || m.type === "timeout")
+    finish(m.type === "left" ? "Opponent left" : "Room timed out");
 }
 async function openCamera(code, solo = false) {
   if (pending || roomStarting) return;
@@ -423,6 +538,17 @@ function stopVideo() {
   video.srcObject = null;
 }
 function finish(title) {
+  $("#matchPanel").hidden = true;
+  const showResults = [
+    "Victory",
+    "Defeat",
+    "Draw",
+    "Mission complete",
+    "Armor depleted",
+    "Time up",
+  ].includes(title);
+  const result = title;
+  const score = socket ? hits + " – " + opponent : hits + " / " + target();
   const goal = target();
   paused = 0;
   $("#break").hidden = true;
@@ -435,7 +561,7 @@ function finish(title) {
   }
 
   if (socket) {
-    title += " " + hits + "–" + opponent;
+    if (showResults) title += " " + hits + "–" + opponent;
     socket.close();
     socket = null;
   }
@@ -443,6 +569,8 @@ function finish(title) {
   if (title.startsWith("Victory") || title === "Mission complete")
     effect(audio, "win");
   stopVideo();
+  window.Attitude?.enable(false);
+  nativeSample = false;
   window.removeEventListener("deviceorientation", motion);
   camera.quaternion.identity();
   origin = null;
@@ -468,6 +596,25 @@ function finish(title) {
     " hits • " +
     Math.round((100 * personal) / Math.max(1, shots)) +
     "% accuracy";
+  if (showResults) {
+    menu.style.display = "none";
+    $("#results").hidden = false;
+    $("#results").dataset.outcome = [
+      "Defeat",
+      "Armor depleted",
+      "Time up",
+    ].includes(result)
+      ? "loss"
+      : "win";
+    $("#resultTitle").textContent = result;
+    $("#resultStats").textContent =
+      score +
+      "  •  " +
+      personal +
+      " hits  •  " +
+      Math.round((100 * personal) / Math.max(1, shots)) +
+      "% accuracy";
+  }
 }
 function load() {
   if (!paused && !reload && rounds < guns[index].capacity) {
@@ -496,6 +643,7 @@ function player() {
     y,
     Math.tan((29 * Math.PI) / 180) / Math.tan((camera.fov * Math.PI) / 360),
     (err) => finish("Detector: " + err),
+    team,
   );
 }
 onpointercancel =
@@ -505,10 +653,12 @@ onpointercancel =
       autoFire = null;
     };
 onpointerdown = (e) => {
+  if (room?.lost) return;
   if (room && !room.placed) {
     if (e.target.id === "fire") room.place();
     return;
   }
+  if (waiting) return;
   if (e.target.id === "fire" && guns[index].auto) autoFire = e;
   shoot(e);
 };
@@ -607,6 +757,7 @@ function frame(now, xr = false) {
     return;
   }
   if (paused) return;
+  if (mode === "solo" && !room) readAttitude();
   if (autoFire) shoot(autoFire);
   if (room && xr && !mode) return;
 
@@ -626,6 +777,7 @@ function frame(now, xr = false) {
     renderer.setClearColor(0, 0);
     renderer.clear();
     const found = player();
+    const status = teamStatus();
     aim.style.borderColor = found ? "#61ff99" : "white";
     $("#hint").textContent = waiting
       ? lobby
@@ -633,9 +785,13 @@ function frame(now, xr = false) {
         ? "Loading local pose model…"
         : now - lastTag < 750
           ? "TAGGED"
-          : found
-            ? "PLAYER IN SIGHT"
-            : "Center a consenting player";
+          : status === "friendly"
+            ? "ALLY · BLOCKED"
+            : status === "unknown"
+              ? "SHOW TEAM COLOR"
+              : found
+                ? "PLAYER IN SIGHT"
+                : "Center a consenting player";
   } else {
     aim.style.borderColor = "white";
     $("#hint").textContent = "";
@@ -649,6 +805,10 @@ function frame(now, xr = false) {
         wave +
         " / 6" +
         (boss ? " · BOSS " + (goals[wave - 1] - hits) + " HP" : "");
+    if (solo && !room && !origin && now - orientationStart > 2500) {
+      finish("Motion unavailable. Use Room AR or Drone Range");
+      return;
+    }
     if (mode === "range") $("#hint").textContent = "RANGE";
     if (mode) {
       $("#pulse").disabled = now < jam || pulses === 0;
@@ -687,14 +847,7 @@ function frame(now, xr = false) {
         g.position.set(a * 1.4 * Math.sin(t * 1.8), Math.cos(t * 2), -12);
       if (room) {
         g.scale.multiplyScalar(0.12);
-        g.position
-          .set(
-            (boss ? 0 : i % 2 ? 0.38 : -0.38) + 0.22 * Math.sin(t * 1.5 + i),
-            (boss ? 1.3 : i < 2 ? 1.55 : 0.8) + 0.14 * Math.cos(t * 2 + i),
-            0.14 + 0.13 * Math.sin(t + i),
-          )
-          .applyQuaternion(room.rotation)
-          .add(room.position);
+        flight(g.position, room, i, t);
         room.ground(i, g);
       }
       g.rotation.z = 0.14 * Math.cos(t * 1.4 + i * 2);
@@ -717,6 +870,15 @@ function frame(now, xr = false) {
           [{ background: "#ff200066" }, { background: "transparent" }],
           320,
         );
+      }
+    }
+    if (solo) {
+      const view = room ? room.renderer.xr.getCamera().cameras[0] : camera;
+      if (!room) view.updateMatrixWorld();
+      const alive = drones.filter((d) => d.g.visible);
+      if (view && alive.length) {
+        const cues = alive.map((d) => direction(view, d.g.position));
+        if (cues.every(Boolean)) $("#hint").textContent += " · " + cues[0];
       }
     }
     for (let j = parts.length - 1; j >= 0; j--) {

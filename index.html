@@ -1,581 +1,1132 @@
 <!doctype html>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>RealWars • Signal Yard</title>
-<style>
-  * {
-    box-sizing: border-box;
-  }
-  body {
-    margin: 0;
-    background: #07151c;
-    color: white;
-    font: bold 14px Arial;
-    overflow: hidden;
-    user-select: none;
-  }
-  canvas,
-  video,
-  #hud,
-  main {
-    position: fixed;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
-  video {
-    background: black;
-  }
-  #hud {
-    pointer-events: none;
-    display: none;
-    box-shadow: inset 0 0 130px #00131caa;
-    cursor: none;
-  }
-  header,
-  footer {
-    position: absolute;
-    left: 4%;
-    right: 4%;
-    display: flex;
-    justify-content: space-between;
-    font: bold 18px monospace;
-    text-shadow: 0 2px 6px #000;
-  }
-  header {
-    top: 6%;
-  }
-  footer {
-    bottom: 6%;
-  }
-  #aim {
-    position: absolute;
-    width: 38px;
-    height: 38px;
-    border: 2px solid white;
-    border-radius: 50%;
-    transform: translate(-50%, -50%);
-    box-shadow: 0 0 5px #123;
-    display: grid;
-    place-items: center;
-  }
-  #aim:after {
-    content: "";
-    width: 5px;
-    height: 5px;
-    background: #fc4;
-    border-radius: 50%;
-  }
-  main {
-    background: linear-gradient(
-      90deg,
-      #061116fa,
-      #091a23c9 35%,
-      transparent 90%
-    );
-    display: flex;
-    align-items: center;
-    padding: 8vw;
-  }
-  section {
-    width: min(420px, 85vw);
-  }
-  small {
-    font: bold 13px monospace;
-    letter-spacing: 3px;
-    color: #7fffe1;
-  }
-  h1 {
-    font: italic 1000 clamp(45px, 8vw, 135px)/0.95 Arial;
-    letter-spacing: -0.08em;
-    margin: 18px 0;
-  }
-  b {
-    color: #ff6634;
-  }
-  p {
-    color: #d6e2e6;
-    line-height: 1.6;
-    font-weight: 400;
-    font-size: 16px;
-  }
-  button {
-    width: 100%;
-    padding: 17px;
-    text-align: left;
-    background: #ff6634;
-    color: #10191a;
-    border: 0;
-    margin: 5px 0;
-    font: bold 15px Arial;
-    cursor: pointer;
-    letter-spacing: 1px;
-  }
-  button + button {
-    background: #102530cc;
-    color: white;
-    border: 1px solid #74909a;
-  }
-  button:hover {
-    background: white;
-    color: black;
-  }
-  #hint {
-    position: absolute;
-    top: 15%;
-    width: 100%;
-    text-align: center;
-    text-shadow: 0 2px 4px black;
-  }
-
-  body {
-    touch-action: none;
-  }
-  video {
-    z-index: -2;
-  }
-  canvas {
-    z-index: -1;
-  }
-  main {
-    overflow: auto;
-    touch-action: pan-y;
-    align-items: safe center;
-  }
-  #hud button {
-    pointer-events: auto;
-    cursor: pointer;
-    width: auto;
-    text-align: center;
-    padding: 13px;
-    border: 1px solid #ffffff66;
-    color: white;
-    background: #091822ba;
-  }
-  #controls {
-    position: absolute;
-    bottom: 12%;
-    left: 4%;
-    right: 4%;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-  }
-  #controls #fire {
-    margin-left: auto;
-    border: 3px solid #ffae73;
-    border-radius: 50%;
-    width: 76px;
-    height: 76px;
-    background: #ca441bcb;
-  }
-  #hint {
-    font: bold 13px monospace;
-  }
-  #duel {
-    color: #88ffe6;
-  }
-  @media (max-height: 530px) {
-    main {
-      padding: 2vw 6vw;
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta
+    name="viewport"
+    content="width=device-width,initial-scale=1,viewport-fit=cover"
+  />
+  <meta name="theme-color" content="#0e171b" />
+  <title>RealWars • Signal Yard</title>
+  <style>
+    :root {
+      --lime: #d8ff43;
+      --mint: #67efce;
+      --paper: #f5f7ef;
+      --ink: #10171b;
+      --edge: max(5vw, env(safe-area-inset-left));
+      --top: max(4vh, env(safe-area-inset-top));
+      --bottom: max(3vh, env(safe-area-inset-bottom));
+      color-scheme: dark;
     }
-    h1 {
-      font-size: 42px;
-      margin: 6px 0;
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
     }
-    p {
-      font-size: 13px;
-      margin: 6px 0;
+    [hidden] {
+      display: none !important;
+    }
+    body {
+      margin: 0;
+      background: #0d161c;
+      color: var(--paper);
+      font:
+        bold 15px Arial,
+        sans-serif;
+      user-select: none;
+      touch-action: none;
+      overflow: hidden;
+    }
+    svg {
+      display: block;
+      flex: none;
+    }
+    canvas,
+    video,
+    #hud,
+    main,
+    .layer,
+    #armory,
+    #splash {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    video {
+      background: black;
+      z-index: -2;
+    }
+    canvas {
+      z-index: -1;
+    }
+    button,
+    a,
+    summary,
+    input,
+    select {
+      font: inherit;
+      color: inherit;
+      text-decoration: none;
+      cursor: pointer;
+      border: 0;
+    }
+    button,
+    a,
+    summary {
+      transition:
+        background 0.17s,
+        transform 0.15s,
+        color 0.17s;
+    }
+    button:focus-visible,
+    a:focus-visible,
+    summary:focus-visible,
+    input:focus,
+    select:focus {
+      outline: 2px solid white;
+      outline-offset: 2px;
+    }
+    button:disabled {
+      opacity: 0.48;
+      cursor: default;
+    }
+    button:active,
+    a:active {
+      transform: scale(0.97);
     }
     button {
-      padding: 10px;
+      background: #253039;
+      padding: 14px;
+      letter-spacing: 0.035em;
     }
-    #controls {
-      bottom: 10%;
+    #splash {
+      z-index: 20;
+      display: grid;
+      justify-items: center;
+      align-content: center;
+      background: radial-gradient(circle, #243430, #0b1319 63%);
+      animation: intro 1.55s ease forwards;
+      pointer-events: none;
     }
-    header,
-    footer {
+    #splash svg {
+      width: clamp(100px, 24vmin, 184px);
+      height: auto;
+      animation: emerge 0.6s cubic-bezier(0.1, 0.8, 0.2, 1.2);
+    }
+    #splash:after {
+      content: "";
+      margin-top: 3vh;
+      height: 4px;
+      width: 170px;
+      background: var(--lime);
+      transform-origin: left;
+      animation: bar 1.15s ease;
+    }
+    @keyframes emerge {
+      from {
+        opacity: 0;
+        transform: scale(0.71) rotate(-10deg);
+      }
+    }
+    @keyframes bar {
+      from {
+        transform: scaleX(0);
+      }
+    }
+    @keyframes intro {
+      0%,
+      74% {
+        opacity: 1;
+      }
+      100% {
+        opacity: 0;
+        visibility: hidden;
+      }
+    }
+    main,
+    .layer {
+      overflow: auto;
+      touch-action: pan-y;
+      padding: var(--top) var(--edge) var(--bottom);
+      display: flex;
+      align-items: safe center;
+      background:
+        linear-gradient(
+          90deg,
+          #091216fc 0%,
+          #0e181ee8 32%,
+          #0b161b66 62%,
+          transparent
+        ),
+        linear-gradient(0deg, #061118c7, transparent 34%);
+    }
+    main section {
+      width: min(500px, 52vw);
+      position: relative;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 13px;
+    }
+    .mark {
+      width: clamp(60px, 8vw, 100px);
+      height: auto;
+      filter: drop-shadow(0 5px 0 #050c0e);
+    }
+    h1,
+    h2,
+    h3 {
+      font-family: Arial, sans-serif;
+      font-weight: 1000;
+      font-style: italic;
+      letter-spacing: -0.07em;
+      margin: 0;
+      line-height: 0.92;
+      text-transform: uppercase;
+    }
+    h1 {
+      font-size: clamp(42px, 6vw, 75px);
+      text-shadow: 0 5px 0 #050c0e;
+    }
+    b {
+      color: var(--lime);
+    }
+    .eyebrow,
+    small,
+    #spec,
+    #roomCode {
+      font: bold 12px monospace;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
+    .eyebrow {
+      color: var(--lime);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .eyebrow:after {
+      content: "";
+      width: 35px;
+      height: 9px;
+      background: repeating-linear-gradient(
+        115deg,
+        var(--lime) 0 4px,
+        transparent 4px 7px
+      );
+    }
+    .brand .eyebrow {
+      margin-top: 9px;
+      padding-left: 5px;
+    }
+    p {
+      font: 400 15px/1.45 Arial;
+      margin: 16px 0;
+      color: #d1dce0;
+    }
+    #info {
+      max-width: 47ch;
+    }
+    .modes {
+      display: grid;
+      gap: 9px;
+      grid-template-columns: 1fr 1fr;
+    }
+    .modes > * {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      text-align: left;
+      background: linear-gradient(110deg, #26363eee, #16252ef5);
+      border: 1px solid #53626a99;
+      clip-path: polygon(
+        0 0,
+        100% 0,
+        100% calc(100% - 11px),
+        calc(100% - 11px) 100%,
+        0 100%
+      );
+      padding: 17px 16px;
+      font-size: 16px;
+      letter-spacing: 0;
+    }
+    .modes svg {
+      width: 30px;
+      height: 30px;
+      color: var(--mint);
+    }
+    .modes em {
+      display: block;
+      font: 400 12px/1.3 Arial;
+      color: #bfccd1;
+      margin-top: 3px;
+    }
+    #join,
+    .primary {
+      background: var(--lime);
+      color: var(--ink);
+      border-color: transparent;
+      font-weight: 900;
+    }
+    #join {
+      grid-column: 1/-1;
+      order: 5;
+      font-size: 20px;
+      font-style: italic;
+    }
+    #join svg {
+      color: inherit;
+    }
+    #join:after,
+    .primary:after {
+      content: "";
+      display: inline-block;
+      width: 9px;
+      height: 9px;
+      border-right: 3px solid currentColor;
+      border-top: 3px solid currentColor;
+      transform: rotate(45deg);
+      margin-left: auto;
+      margin-right: 6px;
+    }
+    .primary {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 20px;
+      padding: 16px 22px;
+    }
+    #loadout {
+      grid-column: 1/-1;
+      order: 6;
+      justify-content: center;
+      letter-spacing: 0.1em;
+      font: 700 14px monospace;
+      background: #0d151bc9;
+      padding: 13px;
+      color: var(--paper);
+    }
+    #loadout:before {
+      content: "";
+      width: 16px;
+      height: 14px;
+      background: repeating-linear-gradient(
+        90deg,
+        var(--lime) 0 3px,
+        transparent 3px 6px
+      );
+      transform: skew(-15deg);
+    }
+    @media (hover: hover) {
+      .modes > *:hover,
+      button:not(:disabled):hover,
+      #loadout:hover,
+      summary:hover {
+        background: white;
+        color: var(--ink);
+      }
+      .modes > *:hover svg,
+      .modes > *:hover em {
+        color: inherit;
+      }
+    }
+    .note {
+      font-size: 12px;
+      line-height: 1.45;
+      color: #afbec6;
+      margin: 14px 0 0;
+    }
+    .note strong {
+      color: #fff;
+    }
+    #lobby:not([open]),
+    section:has(#lobby[open]) .modes {
+      display: none;
+    }
+    summary {
+      list-style: none;
+      color: var(--mint);
+      padding: 6px 0;
       font-size: 14px;
     }
-  }
-  #controls button {
-    padding: 10px;
-  }
-  #controls #ads.active {
-    background: #db5226;
-  }
-  @media (max-width: 440px) {
-    #controls {
+    summary::-webkit-details-marker {
+      display: none;
+    }
+    #lobby {
+      background: #101e26f7;
+      padding: 16px;
+      border-left: 3px solid var(--lime);
+    }
+    #lobby h2 {
+      font-size: 30px;
+      margin: 12px 0;
+    }
+    .form,
+    .actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 9px;
+    }
+    .form label {
+      display: grid;
+      gap: 7px;
+      font: bold 11px monospace;
+      letter-spacing: 0.1em;
+      color: #bdc9d0;
+    }
+    input,
+    select {
+      min-width: 0;
+      max-width: 100%;
+      padding: 12px;
+      background: #071218;
+      color: white;
+      border: 1px solid #5c7078;
+      border-radius: 0;
+      letter-spacing: normal;
+      font: 700 15px Arial;
+    }
+    input::placeholder {
+      color: #91a1a8;
+      font-weight: 400;
+    }
+    #code {
+      text-transform: uppercase;
+    }
+    #server,
+    .actions {
+      grid-column: 1/-1;
+      width: 100%;
+    }
+    .layer {
+      background: radial-gradient(ellipse at 50% 20%, #163941de, #081318f5 80%);
+      justify-content: center;
+      z-index: 4;
+    }
+    .dialog {
+      width: min(560px, 100%);
+      padding: clamp(16px, 4vmin, 32px);
+      background: #0b151dec;
+      border-top: 4px solid var(--lime);
+      box-shadow: 0 17px 80px #0007;
+    }
+    #roomCode {
+      font-size: clamp(21px, 5.4vmin, 36px);
+      margin: 12px 0;
+      color: white;
+      user-select: text;
+      overflow-wrap: anywhere;
+    }
+    #roster {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      white-space: pre-wrap;
+    }
+    #roster span {
+      background: #15232b;
+      display: grid;
+      place-items: center;
+      padding: 13px 4px;
+      color: #98a7ae;
+      border: 1px dashed currentColor;
+      font: 700 14px monospace;
       gap: 5px;
     }
+    #roster .blue,
+    #roster .amber {
+      color: #86ceff;
+      background: #183454;
+      border: 1px solid #6396c7;
+    }
+    #roster .amber {
+      background: #452a15;
+      color: #ffc45d;
+      border-color: #db8543;
+    }
+    #roster span:before {
+      content: "";
+      width: 23px;
+      height: 22px;
+      background: currentColor;
+      clip-path: polygon(
+        0 100%,
+        5% 73%,
+        35% 62%,
+        29% 51%,
+        25% 24%,
+        32% 6%,
+        50% 0,
+        68% 6%,
+        75% 24%,
+        71% 51%,
+        65% 62%,
+        95% 73%,
+        100% 100%
+      );
+    }
+    #roster .empty:before {
+      opacity: 0.28;
+    }
+    #matchStatus,
+    #resultStats {
+      white-space: pre-line;
+    }
+    #results[data-outcome="loss"] {
+      --lime: #ff835c;
+      background: radial-gradient(ellipse at 50% 20%, #6e352bd9, #190f0df2);
+    }
+    #results .dialog {
+      text-align: center;
+    }
+    #results .mark {
+      margin: auto;
+    }
+    #resultTitle {
+      font-size: clamp(34px, 8vmin, 70px);
+      color: var(--lime);
+      margin: 16px 0;
+      overflow-wrap: anywhere;
+    }
+    #resultStats {
+      font: bold clamp(13px, 2.5vmin, 18px)/1.6 monospace;
+    }
+    #again {
+      margin: auto;
+    }
+    #armory {
+      display: none;
+      flex-direction: column;
+      justify-content: space-between;
+      pointer-events: none;
+      padding: var(--top) var(--edge) var(--bottom);
+      background:
+        linear-gradient(#0b141ef0, transparent 35%, transparent 65%, #071116f2),
+        repeating-linear-gradient(90deg, #ffffff05 0 1px, transparent 1px 55px),
+        repeating-linear-gradient(0deg, #ffffff05 0 1px, transparent 1px 55px);
+    }
+    #armory > * {
+      pointer-events: auto;
+    }
+    .gear,
+    .mods {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    #gun {
+      font-weight: 900;
+      font-size: clamp(16px, 3vmin, 25px);
+      margin-top: 8px;
+      background: #0c161a;
+      border-bottom: 3px solid var(--lime);
+    }
+    #spec {
+      padding-top: 10px;
+      color: #acc5cb;
+    }
+    .mods label {
+      display: flex;
+      align-items: center;
+      background: #111e27;
+      padding: 14px 18px;
+      gap: 6px;
+      cursor: pointer;
+      border: 1px solid #475762;
+    }
+    .mods input {
+      width: 16px;
+      height: 16px;
+      margin: 0;
+      accent-color: var(--lime);
+    }
+    .mods label:has(:checked) {
+      color: var(--lime);
+      border-color: var(--lime);
+    }
+    #equip {
+      margin-left: auto;
+    }
+    @media (max-width: 800px) {
+      main section {
+        width: min(440px, 65vw);
+      }
+      .modes > * {
+        padding: 12px;
+        font-size: 14px;
+      }
+      .modes em {
+        font-size: 11px;
+      }
+      .mods label {
+        padding: 11px;
+      }
+      #spec {
+        font-size: 11px;
+      }
+    }
+    @media (max-width: 570px) {
+      main {
+        background: linear-gradient(
+          0deg,
+          #0a151bf7 12%,
+          #0b171ccc 72%,
+          #08121a70
+        );
+      }
+      main section {
+        width: 100%;
+      }
+      .mark {
+        width: 54px;
+      }
+      .modes > * {
+        padding: 14px 9px;
+        gap: 7px;
+        font-size: 13px;
+      }
+      .modes svg {
+        width: 24px;
+      }
+      .modes em {
+        font-size: 10px;
+      }
+      .mods {
+        justify-content: center;
+        gap: 5px;
+      }
+      .mods label {
+        font-size: 13px;
+      }
+      #equip {
+        width: 100%;
+      }
+      #spec {
+        padding-top: 0;
+      }
+      .gear {
+        align-items: baseline;
+      }
+      .actions button,
+      .primary {
+        padding: 14px 9px;
+        gap: 8px;
+        font-size: 13px;
+      }
+    }
+    @media (max-height: 550px) {
+      :root {
+        --top: max(3vh, env(safe-area-inset-top));
+        --bottom: max(2vh, env(safe-area-inset-bottom));
+      }
+      .mark {
+        width: 46px;
+      }
+      h1 {
+        font-size: 39px;
+      }
+      .brand .eyebrow,
+      .eyebrow {
+        font-size: 10px;
+        margin-top: 4px;
+      }
+      p {
+        margin: 8px 0;
+        font-size: 12px;
+      }
+      .modes {
+        gap: 6px;
+      }
+      .modes > * {
+        font-size: 13px;
+        gap: 10px;
+        padding: 9px;
+      }
+      .modes svg {
+        width: 24px;
+        height: 24px;
+      }
+      .modes em {
+        display: none;
+      }
+      #join {
+        font-size: 16px;
+      }
+      #loadout {
+        padding: 9px;
+        font-size: 12px;
+      }
+      .note {
+        font-size: 10px;
+        margin-top: 7px;
+      }
+      #lobby {
+        padding: 8px 12px;
+      }
+      section:has(#lobby[open]) .brand {
+        display: none;
+      }
+      #lobby h2 {
+        margin: 4px 0 9px;
+        font-size: 22px;
+      }
+      .dialog {
+        padding: 13px 18px;
+      }
+      .actions button,
+      #equip,
+      #again {
+        padding: 10px 14px;
+        font-size: 13px;
+      }
+      #roster span {
+        padding: 7px;
+        display: flex;
+        justify-content: center;
+      }
+      #roster span:before {
+        width: 16px;
+        height: 16px;
+      }
+      #roomCode {
+        margin: 9px 0;
+      }
+      #results h2 {
+        margin: 9px 0;
+      }
+      .mods label {
+        padding: 9px 11px;
+        font-size: 13px;
+      }
+      #gun {
+        margin-top: 4px;
+        padding: 7px;
+      }
+      #spec {
+        font-size: 10px;
+      }
+      .form input,
+      .form select {
+        padding: 9px;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #splash {
+        display: none;
+      }
+      * {
+        transition: none !important;
+      }
+    }
+    #hud {
+      pointer-events: none;
+      display: none;
+      box-shadow: inset 0 0 130px #00131caa;
+      cursor: none;
+    }
+    #hud canvas {
+      pointer-events: none;
+    }
     #hud button {
-      font-size: 11px;
-      padding: 8px;
+      pointer-events: auto;
+      cursor: pointer;
     }
-    #controls #fire {
-      height: 58px;
-      width: 58px;
+    #hud header,
+    #hud footer {
+      position: absolute;
+      display: flex;
+      justify-content: space-between;
+      font: bold 18px monospace;
     }
-  }
-  @media (max-height: 480px) {
-    main {
-      padding: 8px 5vw;
+    #aim {
+      position: absolute;
+      border-radius: 50%;
+      transform: translate(-50%, -50%);
+      display: grid;
+      place-items: center;
     }
-    section {
-      width: 75vw;
+    #aim:after {
+      content: "";
+      width: 5px;
+      height: 5px;
+      background: #fc4;
+      border-radius: 50%;
     }
-    section button {
-      width: 48%;
-      font-size: 11px;
-      padding: 10px 5px;
-    }
-    section p {
-      line-height: 1.25;
-    }
-  }
-
-  #armory {
-    position: fixed;
-    inset: 0;
-    display: none;
-    padding: 4vw;
-    background: linear-gradient(#081520aa, transparent 45%, #08152088);
-    flex-direction: column;
-    justify-content: space-between;
-    pointer-events: none;
-  }
-  #armory > * {
-    pointer-events: auto;
-  }
-  #armory button {
-    width: auto;
-  }
-  #armory label {
-    padding: 8px;
-    background: #081520cf;
-    display: inline-block;
-  }
-  input,
-  select {
-    font: inherit;
-    border: 1px solid #68858d;
-    background: #0a212d;
-    color: white;
-    padding: 10px;
-    max-width: 100%;
-  }
-  #loadout {
-    color: #70ffda;
-  }
-  #room {
-    display: inline-block;
-    text-decoration: none;
-    color: #091820;
-    background: #82f3cd;
-    padding: 14px;
-    font-weight: 900;
-    cursor: pointer;
-  }
-  .modes {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 6px;
-  }
-  .modes > *:is(button, a) {
-    width: 100%;
-    margin: 0;
-    font-size: 12px;
-    text-align: center;
-    padding: 13px 4px;
-  }
-  details {
-    margin-top: 8px;
-    padding: 9px;
-    background: #07171ef0;
-  }
-  summary {
-    cursor: pointer;
-    padding: 6px;
-  }
-  details input {
-    width: 100%;
-    margin: 4px 0;
-  }
-  #hud canvas {
-    z-index: -1;
-    pointer-events: none;
-  }
-  main {
-    padding: 4vh 5vw;
-  }
-  main section {
-    width: min(480px, 92vw);
-  }
-  main h1 {
-    font-size: clamp(44px, 7vw, 90px);
-  }
-  @media (max-height: 520px) {
-    main h1 {
-      font-size: 36px;
-      margin: 3px 0;
-    }
-    main p {
-      font-size: 12px;
-    }
-    main {
-      padding: 8px 5vw;
-    }
-    .modes > *:is(button, a),
-    #room {
-      padding: 9px 3px;
-    }
-    details {
-      padding: 4px;
-    }
-  }
-
-  #hud {
-    --edge: max(3vw, env(safe-area-inset-left));
-    --size: clamp(64px, 18vmin, 104px);
-    font: bold 13px Arial;
-    text-shadow: 0 2px 5px #000;
-  }
-  #hud header,
-  #hud footer {
-    left: var(--edge);
-    right: var(--edge);
-    align-items: center;
-  }
-  #hud header {
-    top: 4%;
-  }
-  #hud footer {
-    bottom: 4%;
-    font: 700 clamp(10px, 2.7vmin, 16px) monospace;
-  }
-  #hint {
-    top: 4%;
-    left: 50%;
-    width: max-content;
-    max-width: 48%;
-    transform: translateX(-50%);
-    background: #06111ac9;
-    padding: 8px 16px;
-    border-radius: 5px;
-    letter-spacing: 1px;
-  }
-  #hint:empty {
-    display: none;
-  }
-  #hud #controls {
-    display: contents;
-  }
-  #hud #controls button,
-  #hud #pause {
-    background: #10192280;
-    color: #fff;
-    border: 1.5px solid #ffffffaa;
-    border-radius: 50%;
-    position: absolute;
-    display: block;
-    aspect-ratio: 1;
-    margin: 0;
-    padding: 0;
-    width: var(--size);
-    height: var(--size);
-    font: bold clamp(12px, 3vmin, 17px) Arial;
-    text-shadow: 0 2px 6px #000;
-    box-shadow:
-      inset 0 0 0 4px #ffffff0e,
-      0 3px 9px #0003;
-  }
-  #hud #controls button[hidden],
-  #hud #pause[hidden],
-  #hud #break[hidden] {
-    display: none;
-  }
-  #hud #controls #fire {
-    right: 7%;
-    bottom: 13%;
-    outline: 2px solid #ffffff77;
-    outline-offset: 4px;
-  }
-  #hud #controls #fire:active,
-  #hud #controls #ads.active {
-    background: #f9682dae;
-  }
-  #hud #ads {
-    left: 7%;
-    bottom: 13%;
-  }
-  #hud #controls #refill,
-  #hud #controls #pulse {
-    width: calc(var(--size) * 0.72);
-    height: calc(var(--size) * 0.72);
-    bottom: calc(13% + var(--size) + 15px);
-    font-size: clamp(10px, 2vmin, 14px);
-  }
-  #refill {
-    right: 7%;
-  }
-  #pulse {
-    left: 7%;
-  }
-  #pulse:disabled {
-    opacity: 0.4;
-  }
-  #hud #controls #quit,
-  #hud #pause {
-    top: 4%;
-    left: var(--edge);
-    width: 36px;
-    height: 36px;
-    font-size: 11px;
-  }
-  #hud #pause {
-    left: calc(var(--edge) + 43px);
-    font-size: 17px;
-  }
-  #score {
-    margin-left: 88px;
-    font-size: 14px;
-  }
-  #time {
-    font-size: 15px;
-  }
-  #hud .meter {
-    position: absolute;
-    top: 25%;
-    height: 40%;
-    width: 9px;
-    background: #07172299;
-    border: 1px solid #131c2288;
-    display: flex;
-    align-items: flex-end;
-    border-radius: 3px;
-    overflow: hidden;
-  }
-  #hud .meter i {
-    width: 100%;
-    height: 100%;
-    background: repeating-linear-gradient(
-      to top,
-      #fff 0 5px,
-      transparent 5px 7px
-    );
-    transition: height 0.12s;
-  }
-  #hud #vitality {
-    left: var(--edge);
-  }
-  #hud #mag {
-    right: var(--edge);
-  }
-  #hud #vitality i {
-    background-color: #62e6c2;
-  }
-  #hud #break {
-    position: fixed;
-    inset: 0;
-    background: #081219e8;
-    pointer-events: auto;
-    display: grid;
-    place-content: center;
-    text-align: center;
-    cursor: auto;
-  }
-  #break button {
-    padding: 14px 40px;
-  }
-  #aim {
-    border: 1px solid #ffffffcf;
-    width: 25px;
-    height: 25px;
-    box-shadow: 0 0 4px #0008;
-  }
-  @media (max-width: 580px) {
     #hint {
-      top: 14%;
-      font-size: 10px;
-      padding: 6px 10px;
-      max-width: 80%;
+      position: absolute;
+      text-align: center;
+      font: bold 13px monospace;
     }
-    #hud #score {
+    #hud {
+      --edge: max(3vw, env(safe-area-inset-left));
+      --size: clamp(64px, 18vmin, 104px);
+      font: bold 13px Arial;
+      text-shadow: 0 2px 5px #000;
+    }
+    #hud header,
+    #hud footer {
+      left: var(--edge);
+      right: var(--edge);
+      align-items: center;
+    }
+    #hud header {
+      top: 4%;
+    }
+    #hud footer {
+      bottom: 4%;
+      font: 700 clamp(10px, 2.7vmin, 16px) monospace;
+    }
+    #hint {
+      top: 4%;
+      left: 50%;
+      width: max-content;
+      max-width: 48%;
+      transform: translateX(-50%);
+      background: #06111ac9;
+      padding: 8px 16px;
+      border-radius: 5px;
+      letter-spacing: 1px;
+    }
+    #hint:empty {
+      display: none;
+    }
+    #hud #controls {
+      display: contents;
+    }
+    #hud #controls button,
+    #hud #pause {
+      background: #10192280;
+      color: #fff;
+      border: 1.5px solid #ffffffaa;
+      border-radius: 50%;
+      position: absolute;
+      display: block;
+      aspect-ratio: 1;
+      margin: 0;
+      padding: 0;
+      width: var(--size);
+      height: var(--size);
+      font: bold clamp(12px, 3vmin, 17px) Arial;
+      text-shadow: 0 2px 6px #000;
+      box-shadow:
+        inset 0 0 0 4px #ffffff0e,
+        0 3px 9px #0003;
+    }
+    #hud #controls button[hidden],
+    #hud #pause[hidden],
+    #hud #break[hidden] {
+      display: none;
+    }
+    #hud #controls #fire {
+      right: 7%;
+      bottom: 13%;
+      outline: 2px solid #ffffff77;
+      outline-offset: 4px;
+    }
+    #hud #controls #fire:active,
+    #hud #controls #ads.active {
+      background: #f9682dae;
+    }
+    #hud #ads {
+      left: 7%;
+      bottom: 13%;
+    }
+    #hud #controls #refill,
+    #hud #controls #pulse {
+      width: calc(var(--size) * 0.72);
+      height: calc(var(--size) * 0.72);
+      bottom: calc(13% + var(--size) + 15px);
+      font-size: clamp(10px, 2vmin, 14px);
+    }
+    #refill {
+      right: 7%;
+    }
+    #pulse {
+      left: 7%;
+    }
+    #pulse:disabled {
+      opacity: 0.4;
+    }
+    #hud #controls #quit,
+    #hud #pause {
+      top: 4%;
+      left: var(--edge);
+      width: 36px;
+      height: 36px;
       font-size: 11px;
     }
-  }
-</style>
-<video hidden muted playsinline></video>
-<div id="hud">
-  <header><span id="score"></span><span id="time"></span></header>
-  <div id="hint"></div>
-  <div id="aim"></div>
-  <div class="meter" id="vitality"><i></i></div>
-  <div class="meter" id="mag"><i></i></div>
-  <button id="pause" aria-label="Pause">II</button>
-  <div id="controls">
-    <button id="pulse" title="Disable drone attacks for four seconds">
-      EMP ×2
-    </button>
-    <button id="quit">EXIT</button
-    ><button id="refill" aria-label="Reload">↻<br />RELOAD</button
-    ><button id="ads">AIM</button><button id="fire">FIRE</button>
-  </div>
-  <footer><span id="hp"></span><span id="ammo"></span></footer>
-  <div id="break" hidden>
-    <h2>PAUSED</h2>
-    <button id="resume">RESUME</button><button id="leave">END ROUND</button>
-  </div>
-</div>
-<main>
-  <section>
-    <small>RW &nbsp; / &nbsp; SIGNAL YARD &nbsp; 01</small>
-    <h1>REAL<b>WARS</b></h1>
-
-    <p id="info">
-      Scan a floor to place drones in your room, or practice in the range.
-    </p>
-    <div class="modes">
-      <a id="room" href="/open-room">ROOM AR</a>
-      <button id="solo">GYRO SOLO</button>
-      <button id="range">DRONE RANGE</button>
-      <button id="cam">PLAYER TAG</button>
-      <button id="loadout">ARMORY</button>
-      <button id="join">MULTIPLAYER</button>
+    #hud #pause {
+      left: calc(var(--edge) + 43px);
+      font-size: 17px;
+    }
+    #score {
+      margin-left: 88px;
+      font-size: 14px;
+    }
+    #time {
+      font-size: 15px;
+    }
+    #hud .meter {
+      position: absolute;
+      top: 25%;
+      height: 40%;
+      width: 9px;
+      background: #07172299;
+      border: 1px solid #131c2288;
+      display: flex;
+      align-items: flex-end;
+      border-radius: 3px;
+      overflow: hidden;
+    }
+    #hud .meter i {
+      width: 100%;
+      height: 100%;
+      background: repeating-linear-gradient(
+        to top,
+        #fff 0 5px,
+        transparent 5px 7px
+      );
+      transition: height 0.12s;
+    }
+    #hud #vitality {
+      left: var(--edge);
+    }
+    #hud #mag {
+      right: var(--edge);
+    }
+    #hud #vitality i {
+      background-color: #62e6c2;
+    }
+    #hud #break {
+      position: fixed;
+      inset: 0;
+      background: #081219e8;
+      pointer-events: auto;
+      display: grid;
+      place-content: center;
+      text-align: center;
+      cursor: auto;
+    }
+    #break button {
+      padding: 14px 40px;
+    }
+    #aim {
+      border: 1px solid #ffffffcf;
+      width: 25px;
+      height: 25px;
+      box-shadow: 0 0 4px #0008;
+    }
+    @media (max-width: 580px) {
+      #hint {
+        top: 14%;
+        font-size: 10px;
+        padding: 6px 10px;
+        max-width: 80%;
+      }
+      #hud #score {
+        font-size: 11px;
+      }
+    }
+  </style>
+  <video hidden muted playsinline></video>
+  <div id="hud">
+    <header><span id="score"></span><span id="time"></span></header>
+    <div id="hint"></div>
+    <div id="aim"></div>
+    <div class="meter" id="vitality"><i></i></div>
+    <div class="meter" id="mag"><i></i></div>
+    <button id="pause" aria-label="Pause">II</button>
+    <div id="controls">
+      <button id="pulse" title="Disable drone attacks for four seconds">
+        EMP ×2
+      </button>
+      <button id="quit">EXIT</button
+      ><button id="refill" aria-label="Reload">↻<br />RELOAD</button
+      ><button id="ads">AIM</button><button id="fire">FIRE</button>
     </div>
-    <details id="lobby">
-      <summary>Match settings</summary>
-      <select id="size">
-        <option value="2">Duel</option>
-        <option value="3">3 player FFA</option>
-        <option value="4">4 player FFA</option>
-        <option value="6">3 vs 3</option>
-      </select>
-      <input
-        id="code"
-        placeholder="Shared room code (4–10 letters or digits)"
-        maxlength="10"
-      />
-      <input id="server" placeholder="Server hostname and port" />
-      <button id="duel">JOIN MATCH</button>
-    </details>
-    <p>
-      18+ · Private space only. Stand still. Play with consenting friends. Teams
-      face each other in separate rows.
-    </p>
-  </section>
-</main>
-<div id="armory">
-  <div>
-    <small>ARMORY / 23</small><br /><select id="gun"></select>
-    <span id="spec"></span>
+    <footer><span id="hp"></span><span id="ammo"></span></footer>
+    <div id="break" hidden>
+      <h2>PAUSED</h2>
+      <button id="resume">RESUME</button><button id="leave">END ROUND</button>
+    </div>
   </div>
-  <div>
-    <label><input id="sight" type="checkbox" /> Optic</label
-    ><label><input id="muzzle" type="checkbox" /> Muzzle</label
-    ><label><input id="stock" type="checkbox" /> Stock</label>
-    <button id="equip">EQUIP</button>
+  <svg width="0" height="0" aria-hidden="true" style="position: absolute">
+    <defs>
+      <symbol id="crest" viewBox="0 0 100 100">
+        <path fill="#10191d" d="M50 0 96 15 89 65 50 100 11 65 4 15Z" />
+        <path
+          fill="#d8ff43"
+          fill-rule="evenodd"
+          d="M50 4 92 18 85 64 50 95 15 64 8 18ZM50 10 14 22 20 61 50 87 80 61 86 22Z"
+        />
+        <path
+          fill="#f4f7ec"
+          d="M19 23 43 32 50 26 57 32 81 23 72 47 75 58 60 61 50 77 40 61 25 58 28 47Z"
+        />
+        <path fill="#aebdc1" d="M50 26 57 32 81 23 72 47 75 58 60 61 50 77Z" />
+        <path
+          fill="#0c1519"
+          d="M24 34 44 42 50 57 56 42 76 34 65 52 55 54 50 61 45 54 35 52ZM44 61H56L50 69Z"
+        />
+        <path
+          fill="#d8ff43"
+          d="M32 41 43 46 45 51 37 48ZM68 41 57 46 55 51 63 48Z"
+        />
+      </symbol>
+    </defs>
+  </svg>
+  <div id="splash" aria-hidden="true">
+    <svg viewBox="0 0 100 100"><use href="#crest" /></svg>
+    <h1>REAL<b>WARS</b></h1>
   </div>
-</div>
-<script src="bundle.js"></script>
+  <main>
+    <section>
+      <div class="brand">
+        <svg class="mark" viewBox="0 0 100 100"><use href="#crest" /></svg>
+        <div>
+          <h1>REAL<b>WARS</b></h1>
+          <div class="eyebrow">Signal Yard</div>
+        </div>
+      </div>
+      <p id="info">Choose a mode to start your round.</p>
+      <div class="modes">
+        <a id="room" href="/open-room">
+          <svg
+            viewBox="0 0 32 32"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+          >
+            <path
+              d="M2 10V3H9 M23 3H30V10 M30 22V29H23 M9 29H2V22 M7 11 16 6 25 11V21L16 26 7 21Z M7 11 16 16 25 11 M16 16V26"
+            />
+          </svg>
+          <span>ROOM AR<em>Place drones on a floor</em></span>
+        </a>
+        <button id="solo">
+          <svg
+            viewBox="0 0 32 32"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+          >
+            <rect x="10" y="3" width="12" height="26" rx="3" />
+            <path d="M6 11C-2 14 0 20 16 20S34 14 26 11M13 16 17 20 13 24" />
+          </svg>
+          <span>GYRO SOLO<em>Turn your phone to aim</em></span>
+        </button>
+        <button id="range">
+          <svg
+            viewBox="0 0 32 32"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+          >
+            <circle cx="16" cy="16" r="11" />
+            <path d="M1 16H10 M22 16H31 M16 1V10 M16 22V31" />
+            <circle cx="16" cy="16" r="2.5" fill="currentColor" />
+          </svg>
+          <span>DRONE RANGE<em>Practice offline</em></span>
+        </button>
+        <button id="cam">
+          <svg
+            viewBox="0 0 32 32"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+          >
+            <circle cx="16" cy="10" r="5" />
+            <path
+              d="M6 28V25C6 14 26 14 26 25V28 M2 10V3H9 M23 3H30V10 M30 22V29H23 M9 29H2V22"
+            />
+          </svg>
+          <span>PLAYER TAG<em>Camera target practice</em></span>
+        </button>
+        <button id="loadout">ARMORY / M4A1</button>
+        <button id="join">
+          <svg viewBox="0 0 32 32" fill="currentColor">
+            <path
+              d="M2 26 3 21 10 18 9 14 8 11 9 6 13 4 17 6 18 11 16 18 22 21 23 26ZM20 7Q29 5 27 15L25 18 30 21 31 26H26L25 20 19 17 21 12Z"
+            />
+          </svg>
+          MULTIPLAYER
+        </button>
+      </div>
+      <details id="lobby">
+        <summary>‹ &nbsp; BACK TO MODES</summary>
+        <h2>Multiplayer</h2>
+        <div class="form">
+          <label
+            >FORMAT<select id="size">
+              <option value="2">1 vs 1</option>
+              <option value="3">3 player FFA</option>
+              <option value="4">4 player FFA</option>
+              <option value="6">3 vs 3</option>
+            </select></label
+          >
+          <label
+            >ROOM CODE<input
+              id="code"
+              placeholder="Enter code"
+              maxlength="12"
+              autocapitalize="characters"
+              autocomplete="off"
+              spellcheck="false"
+          /></label>
+          <input
+            id="server"
+            aria-label="Server address"
+            placeholder="Server hostname and port"
+          />
+          <div class="actions">
+            <button id="host">HOST ROOM</button
+            ><button class="primary" id="duel">JOIN ROOM</button>
+          </div>
+        </div>
+      </details>
+      <p class="note">
+        <strong>18+</strong> · Stay still in a private space. Play with
+        consenting friends only. Teams face each other in separate rows.
+      </p>
+    </section>
+  </main>
+  <div id="armory">
+    <div>
+      <div class="eyebrow">Armory &nbsp; / &nbsp; 23 models</div>
+      <div class="gear">
+        <select aria-label="Weapon" id="gun"></select
+        ><span id="spec"></span>
+      </div>
+    </div>
+    <div class="mods">
+      <label><input id="sight" type="checkbox" /> Optic</label>
+      <label><input id="muzzle" type="checkbox" /> Muzzle</label>
+      <label><input id="stock" type="checkbox" /> Stock</label>
+      <button id="equip" class="primary">EQUIP</button>
+    </div>
+  </div>
+  <div id="matchPanel" class="layer" hidden>
+    <div class="dialog">
+      <div class="eyebrow">Room code</div>
+      <div id="roomCode"></div>
+      <div id="roster" aria-live="polite"></div>
+      <p id="matchStatus" role="status"></p>
+      <div class="actions">
+        <button id="cancelMatch">LEAVE ROOM</button
+        ><button id="startMatch" class="primary">START MATCH</button>
+      </div>
+    </div>
+  </div>
+  <div id="results" class="layer" hidden>
+    <div class="dialog">
+      <svg class="mark" viewBox="0 0 100 100"><use href="#crest" /></svg>
+      <h2 id="resultTitle"></h2>
+      <p id="resultStats"></p>
+      <button id="again" class="primary">MAIN MENU</button>
+    </div>
+  </div>
+  <script src="bundle.js"></script>
+</html>

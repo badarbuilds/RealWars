@@ -71,6 +71,8 @@ export async function openRoom({ hud, scene, ready, ended, render }) {
     return m;
   });
   const room = {
+    lost: false,
+    distance: 3,
     ground(i, g) {
       const shadow = shadows[i];
       if (depth && g.visible) {
@@ -134,7 +136,11 @@ export async function openRoom({ hud, scene, ready, ended, render }) {
       if (!frame || closed) return;
       const ref = renderer.xr.getReferenceSpace(),
         viewer = frame.getViewerPose(ref);
-      if (!viewer) return;
+      room.lost = !viewer || viewer.emulatedPosition === true;
+      if (room.lost) {
+        render(time, room, false);
+        return;
+      }
       eye.copy(viewer.transform.position);
       if (probe) {
         const light = frame.getLightEstimate(probe);
@@ -159,6 +165,7 @@ export async function openRoom({ hud, scene, ready, ended, render }) {
             eye.distanceTo(position) > 1.2 &&
             eye.distanceTo(position) < 8;
           if (place && ring.visible) {
+            room.distance = eye.distanceTo(position);
             placed = true;
             ring.visible = false;
             rotation.setFromAxisAngle(
@@ -182,6 +189,11 @@ export async function openRoom({ hud, scene, ready, ended, render }) {
       } else if (anchor) {
         const pose = frame.getPose(anchor.anchorSpace, ref);
         if (pose) position.copy(pose.transform.position);
+        else {
+          room.lost = true;
+          render(time, room, false);
+          return;
+        }
       }
       depth = null;
       if (

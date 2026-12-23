@@ -507,7 +507,7 @@ export function createWeapon(index = 0, options = {}) {
       body.position.set(
         0.5 * (barrelEnd - stockEnd) * Math.sin(yaw),
         0.055,
-        -Math.max(0.96, (1.14 * span) / aspect) +
+        -Math.max(1.06, (1.34 * span) / aspect) +
           0.5 * (barrelEnd - stockEnd) * Math.cos(yaw),
       );
       paint(renderer, aspect);

@@ -22,6 +22,8 @@ public final class MainActivity extends Activity {
     private static final int CAMERA = 1;
     private PermissionRequest pending;
     private WebView web;
+    private LanBridge lan;
+    private Gyro gyro;
     private RoomServer room;
     private boolean openingRoom;
 
@@ -91,7 +93,10 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         web = new WebView(this);
+        gyro = new Gyro(this,web);
         setContentView(web);
+        lan = new LanBridge(web, "https://" + HOST + "/index.html");
+        web.addJavascriptInterface(lan, "Lan");
         WebSettings settings = web.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
@@ -106,7 +111,7 @@ public final class MainActivity extends Activity {
                     if (request.isForMainFrame() && request.hasGesture()) openRoom();
                     return true;
                 }
-                if (local(uri)) return false;
+                if (local(uri)) return !"/index.html".equals(uri.getPath());
                 if (request.isForMainFrame() && request.hasGesture()
                         && "https".equals(uri.getScheme()) && uri.getHost() != null) {
                     try {
@@ -126,7 +131,10 @@ public final class MainActivity extends Activity {
                     String name = path.equals("/") ? "index.html" : path.substring(1);
                     String mime = RoomServer.mime(name);
                     try {
-                        return new WebResourceResponse(mime, null, getAssets().open(name));
+                        return new WebResourceResponse(mime, null, 200, "OK",
+                                Collections.singletonMap("Content-Security-Policy",
+                                    "frame-src 'none'; object-src 'none'; base-uri 'none'"),
+                                getAssets().open(name));
                     } catch (IOException ignored) { }
                 }
                 return new WebResourceResponse("text/plain", "UTF-8", 404, "Not Found",
@@ -171,6 +179,7 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onPause() {
+        gyro.foreground(false);
         web.onPause();
         super.onPause();
     }
@@ -178,10 +187,18 @@ public final class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         web.onResume();
+        gyro.foreground(true);
         immersive();
     }
 
+    @Override protected void onStop() {
+        lan.disconnect(true);
+        super.onStop();
+    }
+
     @Override protected void onDestroy() {
+        lan.destroy();
+        web.removeJavascriptInterface("Lan");
         if (pending != null) pending.deny();
         if (room != null) room.close();
         web.destroy();
