@@ -32,13 +32,18 @@ const { chromium } = require("playwright-core"),
         },
       };
       let placed = false;
+      window.marks = [];
       window.Spatial = {
+        mark() {
+          marks.push([1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, -3, 1]);
+        },
         place() {
           placed = true;
         },
         read() {
           return JSON.stringify({
             tracking: true,
+            marks,
             placed,
             point: [0, -1.45, -3],
             view: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
@@ -57,6 +62,7 @@ const { chromium } = require("playwright-core"),
         return c.captureStream(20);
       };
     });
+    p.setDefaultTimeout(60000);
     await p.goto("https://appassets.androidplatform.net/index.html");
     await p.tap("#room");
     await p.waitForFunction(() =>
@@ -73,6 +79,8 @@ const { chromium } = require("playwright-core"),
       document.querySelector("#hint").innerText.includes("WAVE"),
     );
     await p.tap("#fire");
+    await p.waitForFunction(() => marks.length > 0);
+    console.log("Native impact request and pose OK");
     await p.tap("#quit");
     assert.equal(await p.evaluate(() => window.running), false);
     console.log("native bridge placement and camera shutdown OK");

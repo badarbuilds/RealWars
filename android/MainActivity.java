@@ -22,6 +22,7 @@ public final class MainActivity extends Activity {
     private PermissionRequest pending;
     private WebView web;
     private LanBridge lan;
+    private Nearby nearby;
     private Gyro gyro;
     private Spatial spatial;
     private boolean asking, activeAR;
@@ -111,6 +112,8 @@ public final class MainActivity extends Activity {
         web.addJavascriptInterface(new GameCamera(),"GameCamera");
         lan = new LanBridge(web, "https://" + HOST + "/index.html");
         web.addJavascriptInterface(lan, "Lan");
+        nearby = new Nearby(web, "https://" + HOST + "/index.html");
+        web.addJavascriptInterface(nearby, "Nearby");
         WebSettings settings = web.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
@@ -197,15 +200,19 @@ public final class MainActivity extends Activity {
         super.onResume();
         web.onResume();
         gyro.foreground(true);
+        nearby.foreground(true);
         immersive();
     }
 
     @Override protected void onStop() {
+        nearby.foreground(false);
         lan.disconnect(true);
         super.onStop();
     }
 
     @Override protected void onDestroy() {
+        nearby.destroy();
+        web.removeJavascriptInterface("Nearby");
         lan.destroy();
         web.removeJavascriptInterface("Lan");
         if (pending != null) pending.deny();

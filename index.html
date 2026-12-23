@@ -937,6 +937,100 @@
       background: var(--mint);
       color: var(--ink);
     }
+
+    #nickname {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font: 700 11px monospace;
+      color: var(--mint);
+      margin-top: 8px;
+    }
+    #myName {
+      flex: 1;
+      padding: 8px;
+    }
+    .has-nearby main:has(#lobby[open]) #info:not(.notice) {
+      display: none;
+    }
+    #invitePrompt {
+      z-index: 30;
+    }
+    #nearby {
+      border-top: 1px solid #425862;
+      margin-top: 12px;
+      padding-top: 10px;
+      min-width: 0;
+    }
+    #nearNote {
+      margin: 6px 0;
+      color: #bcd0db;
+      font-size: 12px;
+    }
+    #peers {
+      display: grid;
+      gap: 5px;
+      overflow: auto;
+      max-height: 34vh;
+      touch-action: pan-y;
+    }
+    #peers button {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 11px 12px;
+      border-left: 3px solid var(--mint);
+      font-size: 13px;
+    }
+    #peers span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    #peers b {
+      font-size: 11px;
+      color: var(--lime);
+      flex-shrink: 0;
+    }
+    .has-nearby #matchPanel .dialog,
+    .has-nearby #lobby {
+      max-height: 90vh;
+      overflow: auto;
+      touch-action: pan-y;
+    }
+    @media (min-aspect-ratio: 3/2) {
+      .has-nearby main:has(#lobby[open]) section {
+        width: 92vw;
+        max-width: 92vw;
+      }
+      .has-nearby #matchSetup,
+      .has-nearby #matchPanel .dialog:has(#nearby:not([hidden])) {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        column-gap: 22px;
+        width: 100%;
+      }
+      .has-nearby #matchSetup > *:not(#nearby),
+      .has-nearby #matchPanel .dialog > *:not(#nearby) {
+        grid-column: 1;
+      }
+      #nearby {
+        grid-column: 2;
+        grid-row: 1 / span 6;
+        margin: 0;
+        padding: 6px 0 0 14px;
+        border: 0;
+        border-left: 1px solid #405059;
+      }
+      #peers {
+        max-height: 47vh;
+      }
+      .has-nearby main:has(#lobby[open]) .brand,
+      .has-nearby main:has(#lobby[open]) #info:empty {
+        display: none;
+      }
+    }
   </style>
   <video hidden muted playsinline></video>
   <div id="hud">
@@ -1013,7 +1107,7 @@
               d="M2 10V3H9 M23 3H30V10 M30 22V29H23 M9 29H2V22 M7 11 16 6 25 11V21L16 26 7 21Z M7 11 16 16 25 11 M16 16V26"
             />
           </svg>
-          <span>ROOM AR<em>Place drones on a floor</em></span>
+          <span>ROOM AR<em>World tracking · wall marks</em></span>
         </button>
         <button id="solo">
           <svg
@@ -1038,7 +1132,7 @@
             <path d="M1 16H10 M22 16H31 M16 1V10 M16 22V31" />
             <circle cx="16" cy="16" r="2.5" fill="currentColor" />
           </svg>
-          <span>CAMERA DRILLS<em>Live camera · tap drones</em></span>
+          <span>CAMERA DRILLS<em>Turn and tap drones</em></span>
         </button>
         <button id="cam">
           <svg
@@ -1066,33 +1160,43 @@
       </div>
       <details id="lobby">
         <summary>‹ &nbsp; BACK TO MODES</summary>
-        <h2>Multiplayer</h2>
-        <div class="form">
-          <label
-            >FORMAT<select id="size">
-              <option value="2">1 vs 1</option>
-              <option value="3">3 player FFA</option>
-              <option value="4">4 player FFA</option>
-              <option value="6">3 vs 3</option>
-            </select></label
-          >
-          <label
-            >ROOM CODE<input
-              id="code"
-              placeholder="Enter code"
-              maxlength="12"
-              autocapitalize="characters"
-              autocomplete="off"
-              spellcheck="false"
-          /></label>
-          <input
-            id="server"
-            aria-label="Server address"
-            placeholder="Server hostname and port"
-          />
-          <div class="actions">
-            <button id="host">HOST ROOM</button
-            ><button class="primary" id="duel">JOIN ROOM</button>
+        <div id="matchSetup">
+          <div>
+            <h2>Multiplayer</h2>
+            <div class="form">
+              <label
+                >FORMAT<select id="size">
+                  <option value="2">1 vs 1</option>
+                  <option value="3">3 player FFA</option>
+                  <option value="4">4 player FFA</option>
+                  <option value="6">3 vs 3</option>
+                </select></label
+              >
+              <label
+                >ROOM CODE<input
+                  id="code"
+                  placeholder="Enter code"
+                  maxlength="12"
+                  autocapitalize="characters"
+                  autocomplete="off"
+                  spellcheck="false"
+              /></label>
+              <input
+                id="server"
+                aria-label="Server address"
+                placeholder="Server hostname and port"
+              />
+              <div class="actions">
+                <button id="host">HOST ROOM</button
+                ><button class="primary" id="duel">JOIN ROOM</button>
+              </div>
+            </div>
+            <label id="nickname" hidden
+              >DISPLAY NAME<input
+                id="myName"
+                maxlength="22"
+                placeholder="Use phone model"
+            /></label>
           </div>
         </div>
       </details>

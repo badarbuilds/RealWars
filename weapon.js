@@ -9,10 +9,10 @@ import { guns } from "./arsenal.js";
 // These proportions are tuned for a phone-sized viewport.
 const profiles = [
   [1.23, 0.88, 0.19, 0x37414a],
-  [1.28, 0.85, 0.185, 0x92502b],
+  [1.28, 0.85, 0.185, 0xb85f2d],
   [1.16, 0.94, 0.19, 0x706858],
   [1.32, 1.02, 0.2, 0xb49b6c],
-  [1.15, 0.7, 0.22, 0x696d4e],
+  [1.15, 0.7, 0.22, 0x898965],
   [1.08, 0.82, 0.2, 0x313836],
   [1.05, 0.82, 0.205, 0x383c40],
   [0.91, 0.76, 0.16, 0x272e35],
@@ -24,7 +24,7 @@ const profiles = [
   [1.42, 0.91, 0.17, 0x363b40],
   [1.39, 1, 0.19, 0x363f47],
   [1.72, 0.98, 0.17, 0x7e765d],
-  [1.68, 1.08, 0.19, 0x556147],
+  [1.68, 1.08, 0.19, 0x788a5a],
   [1.88, 1.19, 0.22, 0x655e52],
   [1.47, 1.02, 0.23, 0x5d6049],
   [1.68, 1.06, 0.22, 0x83512c],
@@ -69,6 +69,8 @@ export function createWeapon(index = 0, options = {}) {
     steel = alloy(0xa1afba, 0.7, 0.26),
     shell = alloy(finish, wood ? 0.06 : 0.32),
     brass = alloy(0xc59146, 0.63);
+  const recess = alloy(0x090e12, 0.17, 0.65),
+    satin = alloy(0x718493, 0.58, 0.33);
   const cyan = new T.MeshBasicMaterial({ color: 0xffcb69 });
   // Batch static components by material for mobile GPUs.
   const batches = new Map();
@@ -96,8 +98,24 @@ export function createWeapon(index = 0, options = {}) {
   }
   const tube = (m, z, r, d, y = 0) =>
     part(new T.CylinderGeometry(r, r, d, 24), m, 0, y, z, Math.PI / 2);
-  const rear = pistol ? 0.105 : bullpup ? 0.28 : 0.14;
-  const slide = [2, 3, 17, 20, 21, 22].includes(index) ? shell : graphite;
+  // Side contours are drawn from hand-authored points in local mesh space.
+  function profile(m, depth, contour, x = 0, bevel = 0.006) {
+    const shape = new T.Shape(contour.map(([z, y]) => new T.Vector2(-z, y)));
+    const geo = new T.ExtrudeGeometry(shape, {
+      depth,
+      bevelThickness: bevel,
+      bevelSize: bevel,
+      bevelSegments: 2,
+    });
+    geo.translate(0, 0, -depth / 2).rotateY(Math.PI / 2);
+    part(geo, m, x, 0, 0);
+  }
+  const rear = pistol ? 0.105 : bullpup ? 0.38 : 0.14;
+  const slide = [2, 3, 4, 5, 6, 9, 10, 11, 16, 17, 18, 20, 21, 22].includes(
+    index,
+  )
+    ? shell
+    : graphite;
   const magZ = bullpup
     ? 0.257
     : pistol || index === 8
@@ -106,12 +124,20 @@ export function createWeapon(index = 0, options = {}) {
         ? -0.31
         : -0.275;
   const magY = heavy ? -0.245 : -0.235;
-  const magAngle = index === 1 ? 0.33 : bullpup ? 0.06 : -0.12;
-  const stockEnd = options.stock ? 0.69 : bullpup ? 0.41 : pistol ? 0.11 : 0.56;
+  const magAngle = index === 1 ? -0.07 : bullpup ? 0.06 : -0.12;
+  const stockEnd = options.stock
+    ? 0.69
+    : bullpup
+      ? 0.49
+      : pistol
+        ? 0.11
+        : shotgun || sniper
+          ? 0.7
+          : 0.59;
   const barrelEnd = nose + (options.muzzle ? 0.31 : 0);
 
   // Upper, lower, grip and guard.
-  const receiver = pistol ? front : 0.425;
+  const receiver = pistol ? nose : 0.425;
   block(
     slide,
     0,
@@ -141,7 +167,7 @@ export function createWeapon(index = 0, options = {}) {
     0.325,
     0.158,
     0.018,
-    -0.22,
+    index === 21 ? -0.31 : -0.22,
   );
   block(black, 0, -0.236, -0.108, 0.05, 0.021, 0.19);
   block(black, 0, -0.182, -0.186, 0.05, 0.12, 0.025);
@@ -184,6 +210,153 @@ export function createWeapon(index = 0, options = {}) {
       block(graphite, x, -0.096, -0.05, 0.022, 0.033, 0.08, 0.008, -0.23);
   }
 
+  // Serrations, inset selector plates and exposed fasteners.
+  for (const s of [-1, 1]) {
+    const x = s * half;
+    for (const z of [-0.32, -0.13, 0.022]) {
+      part(
+        new T.CylinderGeometry(0.007, 0.007, 0.003, 6),
+        recess,
+        x + s * 0.005,
+        -0.051,
+        z,
+        0,
+        Math.PI / 2,
+      );
+    }
+    if (pistol) {
+      for (let j = 0; j < 10; j++) {
+        block(
+          index === 21 ? shell : graphite,
+          s * 0.063,
+          -0.175 - j * 0.018,
+          0.017 + j * 0.004,
+          0.009,
+          0.007,
+          0.112,
+          0.002,
+          -0.26,
+        );
+      }
+      for (const y of [-0.201, -0.31]) {
+        part(
+          new T.CylinderGeometry(0.011, 0.011, 0.01, 8),
+          steel,
+          0.066 * s,
+          y,
+          y < -0.24 ? 0.056 : 0.016,
+          0,
+          Math.PI / 2,
+        );
+      }
+      if (index === 20) {
+        for (let i = 0; i < 5; i++)
+          block(
+            recess,
+            x,
+            0.018,
+            -0.354 - 0.015 * i,
+            0.01,
+            0.086,
+            0.007,
+            0.002,
+            -0.11,
+          );
+        block(black, x, -0.07, -0.14, 0.014, 0.025, 0.12);
+      }
+      if (index === 21) {
+        block(steel, x * 1.07, -0.041, -0.081, 0.02, 0.018, 0.112);
+        block(black, x, -0.044, -0.391, 0.008, 0.029, 0.215);
+      }
+    } else if (!shotgun) {
+      block(black, x, -0.039, 0.048, 0.012, 0.088, 0.128, 0.012);
+      block(satin, x + s * 0.008, -0.037, 0.046, 0.005, 0.044, 0.106, 0.002);
+      for (let j = 0; j < 10; j++) {
+        block(
+          recess,
+          x + s * 0.012,
+          -0.037,
+          0.007 + j * 0.008,
+          0.002,
+          0.03,
+          0.002 + (j % 3) * 0.001,
+          0.0004,
+        );
+      }
+      for (let j = 0; j < 4; j++) {
+        block(
+          graphite,
+          x * 0.98,
+          -0.121,
+          -0.21 - j * 0.045,
+          0.023,
+          0.018,
+          0.031,
+          0.003,
+        );
+      }
+    }
+  }
+  if (pistol) {
+    const grip = index === 21 ? 0.077 : 0.067;
+    block(black, 0, -0.379, grip, 0.15, 0.031, 0.19, 0.008, -0.08);
+    tube(black, -nose - 0.007, 0.042, 0.02, 0.015);
+    tube(recess, -nose - 0.019, 0.029, 0.009, 0.015);
+    if (index === 22) {
+      profile(shell, 0.136, [
+        [-0.611, 0.065],
+        [-0.48, 0.118],
+        [-0.17, 0.113],
+        [-0.14, 0.079],
+        [-0.15, 0.047],
+        [-0.61, 0.048],
+      ]);
+      for (let j = 0; j < 7; j++)
+        block(black, 0, 0.119, -0.218 - j * 0.038, 0.089, 0.009, 0.017, 0.001);
+      profile(black, 0.162, [
+        [-0.615, -0.026],
+        [-0.515, -0.092],
+        [-0.298, -0.104],
+        [-0.231, -0.031],
+      ]);
+    }
+    if (index !== 20) {
+      profile(black, 0.056, [
+        [0.065, 0.043],
+        [0.123, 0.106],
+        [0.154, 0.092],
+        [0.139, 0.02],
+        [0.091, -0.013],
+      ]);
+      block(steel, 0, -0.079, 0.106, 0.111, 0.034, 0.106, 0.01, -0.27);
+    }
+  } else {
+    if (!shotgun && !bullpup && index !== 8) {
+      profile(black, width * 0.94, [
+        [-0.405, -0.089],
+        [-0.399, -0.189],
+        [-0.16, -0.151],
+        [-0.149, -0.083],
+      ]);
+    }
+    if (index !== 17) {
+      tube(satin, -nose + 0.112, 0.042, 0.017);
+      tube(recess, -nose - 0.004, 0.036, 0.01);
+      for (const side of [-1, 1])
+        for (let j = 0; j < 3; j++) {
+          block(
+            recess,
+            side * 0.05,
+            0,
+            -nose + 0.02 + j * 0.028,
+            0.008,
+            0.047,
+            0.012,
+            0.003,
+          );
+        }
+    }
+  }
   // Broad family-specific shapes remain visible in the side preview.
   if (!pistol) {
     tube(black, -(nose + 0.35) / 2, shotgun ? 0.046 : 0.034, nose - 0.35);
@@ -281,6 +454,150 @@ export function createWeapon(index = 0, options = {}) {
       }
     }
   }
+  if (index === 0 || index === 2) {
+    profile(black, 0.037, [
+      [-front - 0.079, 0.006],
+      [-front - 0.028, 0.144],
+      [-front + 0.021, 0.144],
+      [-front + 0.079, 0.001],
+      [-front + 0.042, 0.014],
+      [-front, 0.109],
+      [-front - 0.047, 0.016],
+    ]);
+    tube(graphite, -front, 0.054, 0.093);
+    if (index === 2)
+      for (let j = 0; j < 12; j++)
+        block(
+          black,
+          0,
+          -0.119,
+          -front + 0.03 + 0.04 * j,
+          0.16,
+          0.021,
+          0.021,
+          0.003,
+        );
+  }
+  if (index === 1 || index === 19) {
+    tube(graphite, -0.921, 0.044, 0.049, 0.058);
+    profile(black, 0.06, [
+      [-1.092, 0.017],
+      [-1.017, 0.081],
+      [-0.926, 0.067],
+      [-0.896, 0.01],
+    ]);
+    if (index === 1) {
+      tube(shell, -0.626, 0.059, 0.319, 0.051);
+      profile(shell, 0.173, [
+        [-0.824, -0.03],
+        [-0.762, -0.133],
+        [-0.583, -0.143],
+        [-0.448, -0.102],
+        [-0.441, -0.025],
+      ]);
+      tube(black, -0.16, 0.075, 0.537, 0.049);
+    }
+  }
+  if (index === 3) {
+    for (let j = 0; j < 8; j++)
+      block(black, 0, -0.109, -front + 0.047 + j * 0.047, 0.157, 0.025, 0.028);
+    for (const s of [-1, 1])
+      block(graphite, s * 0.109, 0.061, -0.481, 0.022, 0.026, 0.758);
+  }
+  if (index === 4 || index === 5 || index === 10) {
+    profile(shell, width * 0.95, [
+      [-0.046, -0.137],
+      [0.029, -0.298],
+      [0.113, -0.267],
+      [0.13, -0.174],
+      [0.401, -0.179],
+      [0.421, 0.084],
+      [0.041, 0.094],
+    ]);
+    profile(shell, 0.075, [
+      [-0.294, -0.119],
+      [-0.194, -0.313],
+      [0.052, -0.365],
+      [0.058, -0.309],
+      [-0.163, -0.276],
+      [-0.221, -0.103],
+    ]);
+  }
+  if (index === 7) {
+    tube(black, -0.519, 0.036, 0.631, 0.089);
+    block(graphite, -0.081, 0.096, -0.67, 0.136, 0.041, 0.035);
+  }
+  if (index === 8 || index === 11) {
+    profile(index === 11 ? shell : black, 0.093, [
+      [-0.282, -0.15],
+      [-0.161, -0.361],
+      [0.045, -0.382],
+      [0.042, -0.342],
+      [-0.122, -0.318],
+      [-0.209, -0.146],
+    ]);
+  }
+  if (index === 10) {
+    profile(shell, 0.17, [
+      [-0.62, -0.068],
+      [-0.605, -0.212],
+      [-0.44, -0.24],
+      [-0.439, -0.164],
+      [-0.514, -0.13],
+      [-0.526, -0.068],
+    ]);
+  }
+  if (heavy) {
+    block(black, 0, 0.119, -0.18, 0.196, 0.082, 0.498, 0.022);
+    for (let j = 0; j < 7; j++) {
+      part(
+        new T.CylinderGeometry(0.018, 0.018, 0.17, 10),
+        brass,
+        -0.117,
+        0.102,
+        -0.178 - j * 0.038,
+        0,
+        Math.PI / 2,
+      );
+      part(
+        new T.CylinderGeometry(0.021, 0.021, 0.029, 10),
+        black,
+        -0.153,
+        0.102,
+        -0.178 - j * 0.038,
+        0,
+        Math.PI / 2,
+      );
+    }
+    block(black, 0, 0.084, -0.601, 0.044, 0.153, 0.038);
+    block(graphite, 0, 0.155, -0.511, 0.057, 0.046, 0.219, 0.013);
+  }
+  if (index === 14) {
+    for (const side of [-1, 1])
+      for (let j = 0; j < 10; j++)
+        block(
+          black,
+          side * 0.06,
+          0.04,
+          -0.964 + j * 0.054,
+          0.024,
+          0.044,
+          0.031,
+        );
+  }
+  if (index === 15 || index === 16) {
+    profile(shell, 0.171, [
+      [-0.524, -0.116],
+      [-0.409, -0.171],
+      [-0.211, -0.179],
+      [-0.142, -0.115],
+      [0.084, -0.125],
+      [0.223, -0.171],
+      [0.31, -0.112],
+      [0.152, -0.046],
+      [-0.401, -0.073],
+    ]);
+  }
   if (options.muzzle) {
     tube(black, -nose - 0.145, 0.069, 0.33);
     for (let j = 0; j < 6; j++)
@@ -305,22 +622,81 @@ export function createWeapon(index = 0, options = {}) {
           0.063,
           0.014,
         );
-    } else if ([0, 2, 7, 8, 9, 11, 14, 17].includes(index)) {
-      tube(black, z, 0.048, span);
-      block(shell, 0, -0.062, stockEnd - 0.095, 0.134, 0.199, 0.19, 0.023);
-      block(graphite, 0, -0.087, z, 0.064, 0.056, span, 0.008, 0.29);
+    } else if ([0, 2, 3, 13, 17].includes(index)) {
+      tube(graphite, z, 0.043, span);
+      tube(black, rear + 0.027, 0.062, 0.051);
+      const end = stockEnd;
+      profile(shell, 0.127, [
+        [end - 0.265, 0.043],
+        [end - 0.07, 0.059],
+        [end, 0.038],
+        [end, -0.215],
+        [end - 0.056, -0.211],
+        [end - 0.203, -0.079],
+        [end - 0.26, -0.067],
+      ]);
+      for (const side of [-1, 1]) {
+        profile(
+          black,
+          0.006,
+          [
+            [end - 0.156, -0.051],
+            [end - 0.047, -0.047],
+            [end - 0.04, -0.159],
+          ],
+          side * 0.065,
+          0.002,
+        );
+        block(graphite, side * 0.066, -0.021, end - 0.146, 0.01, 0.015, 0.18);
+      }
+      if (index === 3)
+        block(shell, 0, 0.051, end - 0.23, 0.148, 0.063, 0.39, 0.018);
+    } else if ([6, 7, 8, 9, 11, 14, 16, 19].includes(index)) {
+      const trim = index === 19 ? shell : graphite;
+      profile(trim, 0.089, [
+        [rear, 0.036],
+        [stockEnd, 0.028],
+        [stockEnd, -0.212],
+        [stockEnd - 0.067, -0.202],
+        [stockEnd - 0.079, -0.022],
+        [rear, -0.019],
+      ]);
+      profile(trim, 0.064, [
+        [rear, -0.027],
+        [stockEnd - 0.026, -0.136],
+        [stockEnd - 0.052, -0.178],
+        [rear, -0.061],
+      ]);
+      if (index === 16 || index === 19) {
+        block(shell, 0, 0.019, stockEnd - 0.18, 0.129, 0.088, 0.317, 0.024);
+        block(black, 0, 0.062, stockEnd - 0.166, 0.151, 0.063, 0.255, 0.02);
+      }
+      if (index === 8 || index === 7)
+        for (const s of [-1, 1])
+          block(black, s * 0.078, -0.017, 0.11, 0.018, 0.036, 0.687);
+    } else if (bullpup) {
+      profile(shell, 0.169, [
+        [0.301, 0.093],
+        [0.444, 0.092],
+        [stockEnd, 0.049],
+        [stockEnd, -0.219],
+        [0.373, -0.187],
+        [0.299, -0.123],
+      ]);
     } else {
-      block(shell, 0, -0.049, z, width * 0.93, 0.19, span + 0.019, 0.03, 0.171);
-      block(
-        shell,
-        0,
-        -0.12,
-        stockEnd - 0.073,
-        width * 0.91,
-        0.173,
-        0.145,
-        0.023,
-      );
+      profile(shell, 0.15, [
+        [0.068, 0.048],
+        [0.17, 0.025],
+        [0.253, -0.024],
+        [0.315, 0.038],
+        [stockEnd, 0.015],
+        [stockEnd, -0.231],
+        [0.349, -0.163],
+        [0.217, -0.111],
+        [0.076, -0.154],
+      ]);
+      if (index === 15)
+        block(shell, 0, 0.052, 0.465, 0.155, 0.072, 0.343, 0.023);
     }
     block(black, 0, -0.086, stockEnd, 0.156, 0.273, 0.036, 0.015);
   }
@@ -336,6 +712,17 @@ export function createWeapon(index = 0, options = {}) {
     for (const z of [-0.51, 0.035])
       block(shell, 0, 0.148, z, 0.107, 0.139, 0.049);
     block(shell, 0, 0.21, -0.238, 0.108, 0.035, 0.601);
+    if (index === 5)
+      profile(black, 0.113, [
+        [-0.704, 0.079],
+        [-0.609, 0.217],
+        [-0.507, 0.218],
+        [-0.459, 0.089],
+      ]);
+    if (index === 6)
+      for (let j = 0; j < 12; j++)
+        block(black, 0, 0.229, -0.477 + j * 0.041, 0.117, 0.01, 0.021, 0.003);
+    if (index === 10) block(black, 0, 0.161, -0.041, 0.129, 0.089, 0.216);
   }
   const top = carry ? 0.226 : pistol ? 0.087 : 0.117;
   const axis =
@@ -404,7 +791,42 @@ export function createWeapon(index = 0, options = {}) {
     geos.forEach((g) => g.dispose());
   }
   batches.clear();
-  if (!shotgun && index !== 10) {
+  if ([0, 1, 2, 7].includes(index)) {
+    const curve = index === 1 ? 0.233 : index === 7 ? 0.109 : 0.066;
+    const d = index === 7 ? 0.051 : 0.083;
+    const h = index === 7 ? 0.375 : 0.312;
+    const contour = (side, t) => [
+      side * d - curve * t * t,
+      0.143 - t * h - side * (0.011 + 0.019 * t),
+    ];
+    const steps = Array.from({ length: 10 }, (_, i) => i / 9);
+    const band = (side, start, end) =>
+      steps.map((t) => contour(side, start + (end - start) * t));
+    function shellStrip(m, a, b, thickness) {
+      const line = [...band(a, 0, 1), ...band(b, 1, 0)];
+      const geo = new T.ExtrudeGeometry(
+        new T.Shape(line.map(([z, y]) => new T.Vector2(-z, y))),
+        { depth: thickness, bevelEnabled: false },
+      );
+      geo.translate(0, 0, -thickness / 2).rotateY(Math.PI / 2);
+      cell.add(new T.Mesh(geo, m));
+    }
+    shellStrip(index === 1 ? black : graphite, -1, 1, 0.109);
+    for (let i = 0; i < 3; i++)
+      shellStrip(
+        index === 1 ? graphite : black,
+        -0.68 + i * 0.53,
+        -0.56 + i * 0.53,
+        0.115,
+      );
+    const plate = new T.Mesh(
+      new RoundedBoxGeometry(0.129, 0.033, 2 * d + 0.012, 1, 0.006),
+      black,
+    );
+    plate.position.set(0, 0.143 - h, -curve);
+    plate.rotation.x = 0.23;
+    cell.add(plate);
+  } else if (!shotgun && index !== 10 && !pistol && index !== 8) {
     const w = heavy ? 0.3 : 0.111,
       h = heavy ? 0.242 : sniper ? 0.154 : 0.295,
       d = heavy ? 0.248 : pistol ? 0.136 : 0.157;
@@ -421,20 +843,11 @@ export function createWeapon(index = 0, options = {}) {
       rib.position.z = (j - 1) * d * 0.28;
       cell.add(rib);
     }
-    if (index === 1) {
-      const lip = new T.Mesh(
-        new RoundedBoxGeometry(w + 0.012, 0.102, d, 1, 0.011),
-        black,
-      );
-      lip.rotation.x = 0.28;
-      lip.position.set(0, -0.159, -0.014);
-      cell.add(lip);
-    }
   }
   cell.rotation.x = magAngle;
   cell.position.set(0, magY, magZ);
-  const { hands, support } = createHands({ front, pistol, shotgun, grain });
-  body.add(hands);
+  // Only allocate glove geometry once this model is equipped.
+  let hands, support;
   const burst = new T.Group();
   burst.position.z = -barrelEnd - 0.045;
   body.add(burst);
@@ -498,21 +911,37 @@ export function createWeapon(index = 0, options = {}) {
       grain.dispose();
     },
     preview(renderer, now, aspect) {
-      hands.visible = false;
+      key.position.set(-2.3, 2.8, 1.5);
+      key.intensity = 3.4;
+      rim.intensity = 2.35;
+      if (hands) hands.visible = false;
       burst.visible = false;
       cell.position.set(0, magY, magZ);
       const span = stockEnd + barrelEnd;
-      const yaw = Math.PI / 2 + 0.34 * Math.sin(now * 0.00077);
-      body.rotation.set(0.095, yaw, -0.076);
+      const yaw = Math.PI / 2 + 0.355 * Math.sin(now * 0.00077);
+      // Counter the perspective drift of the nearer end as the model turns.
+      const distance = Math.max(
+        pistol ? 1.04 : 1.26,
+        ((aspect < 0.85 ? 1.76 : 1.53) * span) / aspect,
+      );
+      const drift =
+        (0.25 * span * span * Math.sin(yaw) * Math.cos(yaw)) / distance;
+      body.rotation.set(0.04, yaw, -0.186);
       body.position.set(
-        0.5 * (barrelEnd - stockEnd) * Math.sin(yaw),
-        0.055,
-        -Math.max(1.06, (1.34 * span) / aspect) +
-          0.5 * (barrelEnd - stockEnd) * Math.cos(yaw),
+        0.5 * (barrelEnd - stockEnd) * Math.sin(yaw) - drift,
+        pistol ? 0.115 : 0.054,
+        -distance + 0.5 * (barrelEnd - stockEnd) * Math.cos(yaw),
       );
       paint(renderer, aspect);
     },
     draw(renderer, now, aspect, kick, reload, ads = 0) {
+      key.position.set(-2, 3, 1);
+      key.intensity = 2.35;
+      rim.intensity = 1.38;
+      if (!hands) {
+        ({ hands, support } = createHands({ front, pistol, shotgun, grain }));
+        body.add(hands);
+      }
       hands.visible = true;
       const dip = Math.sin(Math.PI * reload),
         t = now * 0.001,

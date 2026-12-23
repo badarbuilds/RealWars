@@ -1,3 +1,5 @@
+import { nearby } from "./nearby.js";
+import { initCarousel } from "./carousel.js";
 import { nativeRoom } from "./native-room.js";
 import { flight, direction } from "./flight.js";
 import { createWeapon } from "./weapon.js";
@@ -122,7 +124,12 @@ function readAttitude() {
 const orientation = new T.Quaternion();
 function motion(e) {
   if (nativeSample || room) return;
-  if (mode !== "solo" || e.alpha == null || e.beta == null || e.gamma == null)
+  if (
+    (mode !== "solo" && mode !== "range") ||
+    e.alpha == null ||
+    e.beta == null ||
+    e.gamma == null
+  )
     return;
   const r = Math.PI / 180;
   orientation
@@ -224,6 +231,12 @@ const apk = location.hostname === "appassets.androidplatform.net";
 const lan = !!window.Lan;
 let hosting = false,
   codeText = "";
+const discovery = nearby({
+  host: () => openCamera({ host: true }),
+  join: (code) => openCamera({ host: false, code }),
+  available: () =>
+    !mode && !pending && !roomStarting && !preview && $("#results").hidden,
+});
 $("#server").hidden = lan;
 $("#host").onclick = () => {
   if (lan) {
@@ -241,10 +254,12 @@ $("#cancelMatch").onclick = () => finish("Session ended");
 $("#startMatch").onclick = () => window.Lan?.start();
 $("#again").onclick = () => {
   $("#results").hidden = true;
+  discovery.start();
   $("#lobby").open = false;
   menu.style.display = "flex";
 };
 function showLobby(m) {
+  discovery.lobby(m, hosting);
   codeText = m.code || codeText;
   $("#matchPanel").hidden = false;
   hud.style.display = "none";
@@ -275,10 +290,12 @@ function showLobby(m) {
 }
 $("#server").value = apk ? "" : location.host;
 $("#join").onclick = () => {
+  $("#info").classList.remove("notice");
   $("#lobby").open = true;
   $("#lobby").scrollIntoView({ block: "nearest" });
 };
 guns.forEach((g, i) => $("#gun").add(new Option(g.name, i)));
+initCarousel(guns);
 function equip() {
   index = Number($("#gun").value);
   weapon.dispose();
@@ -310,6 +327,7 @@ $("#equip").onclick = () => {
   $("#armory").style.display = "none";
 };
 function clockStart() {
+  if (room) room.epoch = performance.now();
   end = performance.now() + (mode === "solo" ? 110000 : 60000);
   drones.forEach((d, i) => {
     d.back = 0;
@@ -349,6 +367,7 @@ if (apk) {
       audio.resume();
       preload(audio);
       if (!(await askCamera())) {
+        $("#info").classList.add("notice");
         $("#info").textContent = permissionMessage;
         return;
       }
@@ -416,7 +435,8 @@ if (apk) {
 if (location.search.includes("roomar=1"))
   $("#info").textContent =
     "Tap ROOM AR, scan the floor at the far corner, then press FIRE to place the wave.";
-function start(kind) {
+function start(kind, match = false) {
+  if (!match) discovery.stop();
   audio ??= new AudioContext();
   audio.resume();
   preload(audio);
@@ -432,7 +452,7 @@ function start(kind) {
   $("#pause").hidden = false;
   $("#pulse").disabled = false;
   $("#pulse").textContent = "EMP ×2";
-  if (!room && kind === "solo") {
+  if (!room && kind !== "tag") {
     nativeSample = false;
     orientationStart = performance.now();
     window.Attitude?.enable(true);
@@ -536,6 +556,7 @@ function handleMatch(m) {
     return;
   }
   if (m.type === "start") {
+    discovery.stop();
     $("#matchPanel").hidden = true;
     hud.style.display = "block";
     document.body.style.cursor = "none";
@@ -563,17 +584,18 @@ async function openCamera(code, solo = false, drills = false) {
   $("#range").disabled = true;
   try {
     if (!(await askCamera())) {
+      $("#info").classList.add("notice");
       $("#info").textContent = permissionMessage;
       return;
     }
-    if (solo && window.DeviceOrientationEvent?.requestPermission)
+    if ((solo || drills) && window.DeviceOrientationEvent?.requestPermission)
       await DeviceOrientationEvent.requestPermission().catch(() => {});
     video.srcObject = await navigator.mediaDevices.getUserMedia({
       video: { facingMode: { ideal: "environment" } },
       audio: false,
     });
     await video.play();
-    start(drills ? "range" : solo ? "solo" : "tag");
+    start(drills ? "range" : solo ? "solo" : "tag", !!code);
     if (code) connect(code);
   } catch (err) {
     if (mode) finish("Cannot connect");
@@ -592,6 +614,7 @@ function stopVideo() {
   video.srcObject = null;
 }
 function finish(title) {
+  $("#info").classList.add("notice");
   $("#matchPanel").hidden = true;
   const showResults = [
     "Victory",
@@ -640,6 +663,7 @@ function finish(title) {
     d.g.scale.setScalar(1);
   }
   mode = "";
+  discovery.reset();
   video.hidden = true;
   menu.style.display = "flex";
   hud.style.display = "none";
@@ -654,6 +678,7 @@ function finish(title) {
     Math.round((100 * personal) / Math.max(1, shots)) +
     "% accuracy";
   if (showResults) {
+    discovery.stop();
     menu.style.display = "none";
     $("#results").hidden = false;
     $("#results").dataset.outcome = [
@@ -740,9 +765,11 @@ function shoot(e) {
       lastTag = now;
     }
   } else {
-    if (room && !currentView()) return;
-    if (room) ray.setFromCamera(new T.Vector2(), currentView());
-    else
+    if (room && (!room.placed || !currentView())) return;
+    if (room) {
+      move(innerWidth / 2, innerHeight / 2);
+      ray.setFromCamera(new T.Vector2(), currentView());
+    } else
       ray.setFromCamera(
         new T.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2),
         camera,
@@ -784,6 +811,7 @@ function shoot(e) {
       }
     }
   }
+  if (!hit && room?.native) window.Spatial.mark();
   if (hit) {
     personal++;
     if (socket) socket.send("tag");
@@ -826,7 +854,7 @@ function frame(now, xr = false) {
     return;
   }
   if (paused) return;
-  if (mode === "solo" && !room) readAttitude();
+  if (mode && mode !== "tag" && !room) readAttitude();
   if (autoFire) shoot(autoFire);
   if (room && xr && !mode) return;
 
@@ -878,7 +906,10 @@ function frame(now, xr = false) {
       finish("Motion unavailable. Choose Camera Drills.");
       return;
     }
-    if (mode === "range") $("#hint").textContent = "CAMERA DRILLS";
+    if (mode === "range")
+      $("#hint").textContent = origin
+        ? "TURN TO AIM"
+        : "TAP DRILL · NO TRACKING";
     if (mode) {
       $("#pulse").disabled = now < jam || pulses === 0;
       $("#pulse").textContent =
@@ -916,7 +947,7 @@ function frame(now, xr = false) {
         g.position.set(a * 1.4 * Math.sin(t * 1.8), Math.cos(t * 2), -12);
       if (room) {
         g.scale.multiplyScalar(0.12);
-        flight(g.position, room, i, t);
+        flight(g.position, room, i, (now - offset - room.epoch) / 1000);
         room.ground(i, g);
       }
       g.rotation.z = 0.14 * Math.cos(t * 1.4 + i * 2);
@@ -941,7 +972,7 @@ function frame(now, xr = false) {
         );
       }
     }
-    if (solo) {
+    if (solo || mode === "range") {
       const view = currentView();
       if (!room) view.updateMatrixWorld();
       const alive = drones.filter((d) => d.g.visible);

@@ -165,6 +165,7 @@ export async function openRoom({ hud, scene, ready, ended, render }) {
             eye.distanceTo(position) > 1.2 &&
             eye.distanceTo(position) < 8;
           if (place && ring.visible) {
+            room.eye = eye.clone();
             room.distance = eye.distanceTo(position);
             placed = true;
             ring.visible = false;

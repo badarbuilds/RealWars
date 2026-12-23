@@ -24,20 +24,24 @@ import com.google.ar.core.TrackingState;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
+import java.util.ArrayDeque;
 import java.util.Arrays;
+import java.util.Iterator;
 import java.util.concurrent.atomic.AtomicBoolean;
 import javax.microedition.khronos.egl.EGLConfig;
 import javax.microedition.khronos.opengles.GL10;
 
 /** ARCore owns the camera. The WebView composites transparent Three.js content above it. */
 public final class Spatial {
+    private static final int MAX_MARKS = 12;
     private static final String IDENTITY = "[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]";
     private static final String IDLE = "{\"view\":" + IDENTITY + ",\"projection\":" + IDENTITY
-            + ",\"point\":null,\"placed\":false,\"tracking\":false}";
+            + ",\"point\":null,\"placed\":false,\"tracking\":false,\"marks\":[]}";
     private final Activity activity;
     private final FrameLayout container;
     private final WebView web;
     private final AtomicBoolean placement = new AtomicBoolean();
+    private final AtomicBoolean markRequested = new AtomicBoolean();
     private volatile String latest = IDLE;
     private GLSurfaceView surface;
     private Session session;
@@ -51,6 +55,7 @@ public final class Spatial {
 
     @JavascriptInterface public String read() { return latest; }
     @JavascriptInterface public void place() { placement.set(true); }
+    @JavascriptInterface public void mark() { markRequested.set(true); }
 
     // These lifecycle methods run only on the activity thread.
     public void start() {
@@ -58,7 +63,7 @@ public final class Spatial {
         try {
             session = new Session(activity);
             Config config = new Config(session);
-            config.setPlaneFindingMode(Config.PlaneFindingMode.HORIZONTAL);
+            config.setPlaneFindingMode(Config.PlaneFindingMode.HORIZONTAL_AND_VERTICAL);
             session.configure(config);
             session.resume();
             renderer = new Renderer(session);
@@ -88,7 +93,10 @@ public final class Spatial {
             container.removeView(surface);
             surface = null;
         }
-        if (renderer != null && renderer.anchor != null) renderer.anchor.detach();
+        if (renderer != null) {
+            if (renderer.anchor != null) renderer.anchor.detach();
+            while (!renderer.marks.isEmpty()) renderer.marks.removeFirst().detach();
+        }
         renderer = null;
         if (session != null) {
             final Session closing = session;
@@ -101,6 +109,7 @@ public final class Spatial {
             }, "AR-release").start();
         }
         placement.set(false);
+        markRequested.set(false);
         latest = IDLE;
     }
 
@@ -126,6 +135,8 @@ public final class Spatial {
         private int texture, program, position, texCoord, width, height, rotation = -1;
         private boolean failed, refresh = true;
         private Anchor anchor;
+        private final ArrayDeque<Anchor> marks = new ArrayDeque<>(MAX_MARKS);
+        private final float[] markMatrix = new float[16];
 
         Renderer(Session active) {
             this.active = active;
@@ -203,6 +214,43 @@ public final class Spatial {
             GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4);
         }
 
+        private void markSurface(Frame frame) {
+            for (HitResult hit : frame.hitTest(width * .5f, height * .5f)) {
+                if (!(hit.getTrackable() instanceof Plane)) continue;
+                Plane plane = (Plane) hit.getTrackable();
+                if (plane.getTrackingState() != TrackingState.TRACKING
+                        || !plane.isPoseInPolygon(hit.getHitPose())) continue;
+                // The closest plane's hit pose has +Y along its surface normal.
+                // Impact anchors are expendable; keep the arena if ARCore is at capacity.
+                if (marks.size() == MAX_MARKS) marks.removeFirst().detach();
+                try {
+                    marks.addLast(hit.createAnchor());
+                } catch (com.google.ar.core.exceptions.ResourceExhaustedException
+                        | com.google.ar.core.exceptions.NotTrackingException unavailable) {
+                    Log.w("RealWars", "Impact anchor unavailable", unavailable);
+                }
+                return;
+            }
+        }
+
+        private String markPoses(boolean tracking) {
+            if (marks.isEmpty()) return "[]";
+            StringBuilder json = new StringBuilder("[");
+            for (Iterator<Anchor> it = marks.iterator(); it.hasNext();) {
+                Anchor mark = it.next();
+                TrackingState state = mark.getTrackingState();
+                if (state == TrackingState.STOPPED) {
+                    it.remove();
+                    mark.detach();
+                } else if (tracking && state == TrackingState.TRACKING) {
+                    mark.getPose().toMatrix(markMatrix, 0);
+                    if (json.length() > 1) json.append(',');
+                    json.append(Arrays.toString(markMatrix));
+                }
+            }
+            return json.append(']').toString();
+        }
+
         @SuppressWarnings("deprecation") // getDefaultDisplay also supports Android 8–10.
         @Override public void onDrawFrame(GL10 unused) {
             if (failed || width == 0 || height == 0) return;
@@ -219,6 +267,7 @@ public final class Spatial {
                 Camera camera = frame.getCamera();
                 boolean tracking = camera.getTrackingState() == TrackingState.TRACKING;
                 boolean placeNow = placement.getAndSet(false);
+                boolean markNow = markRequested.getAndSet(false);
                 if (anchor != null && anchor.getTrackingState() == TrackingState.STOPPED) {
                     anchor.detach();
                     anchor = null;
@@ -242,10 +291,12 @@ public final class Spatial {
                     tracking &= anchor.getTrackingState() == TrackingState.TRACKING;
                     point = tracking ? anchor.getPose() : null;
                 }
+                if (tracking && markNow) markSurface(frame);
                 camera.getViewMatrix(view, 0);
                 camera.getProjectionMatrix(projection, 0, .04f, 50f);
                 latest = "{\"view\":" + Arrays.toString(view)
                         + ",\"projection\":" + Arrays.toString(projection)
+                        + ",\"marks\":" + markPoses(tracking)
                         + ",\"point\":" + (point == null ? "null" : Arrays.toString(point.getTranslation()))
                         + ",\"placed\":" + (anchor != null) + ",\"tracking\":" + tracking + "}";
             } catch (Exception | LinkageError e) { report(e); }

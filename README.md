@@ -1,4 +1,4 @@
-# RealWars · Signal Yard 1.3
+# RealWars · Signal Yard 1.4
 
 **[Download RealWars APK for Android](https://github.com/badarbuilds/RealWars/raw/refs/heads/main/dist/RealWars.apk)** · [SHA-256](dist/SHA256SUMS) · [Build without Android Studio](android/README.md) · [Reference research](RESEARCH.md) · [Sound credits](public/audio/CREDITS.md)
 
@@ -11,20 +11,22 @@ Play only with consenting adults in a clear, well-lit private space. Stay statio
 | Home | 3v3 lobby |
 | --- | --- |
 | ![RealWars home menu with solo, multiplayer and armory options](docs/screenshots/home.jpg) | ![Six occupied lobby slots split between Blue and Amber teams](docs/screenshots/lobby.jpg) |
-| Choose Room AR to place drones in your space, or head straight into multiplayer. | Share the room code, check your team color and start when all six players are ready. |
+| Choose Room AR to place drones in your space, or head straight into multiplayer. | Invite nearby players, check your team color and start when all six players are ready. |
 
 | Camera Drills | Armory |
 | --- | --- |
-| ![First-person drone practice with touch controls and ammo and armor meters](docs/screenshots/range.jpg) | ![AK-47 preview with the optic selected and muzzle and stock options](docs/screenshots/armory.jpg) |
+| ![First-person drone practice with touch controls and ammo and armor meters](docs/screenshots/range.jpg) | ![AK-47 preview with optic, muzzle and stock options](docs/screenshots/armory.png) |
 | Practice aiming and reloading over the camera feed. This capture uses a test video stream. | Preview 23 models and try different optics, muzzles and stocks before you equip one. |
 
-These screenshots were captured in Chromium. The home screenshot shows the previous menu labels. Drone Range is now Camera Drills. The lobby shows a simulated six-player session.
+These screenshots were captured in Chromium. The nearby device names and six-player lobby are simulated.
 
 ## Start a 3v3 match on six Android phones
 
+![Nearby players with individual invite buttons](docs/screenshots/nearby.jpg)
+
 1. Install the same APK on each phone. Connect to one trusted private Wi-Fi network, or turn on the host phone’s hotspot and connect the other five. The network must allow peer connections and private IPv4.
-2. Host opens **Multiplayer → 3 vs 3 → Host Room** and grants camera access. Share the 12-character room code privately. The host is Blue.
-3. On the other phones open **Multiplayer**, enter the code and tap **Join Room**. Join in alternating order. Players 1, 3 and 5 wear solid blue tops. Players 2, 4 and 6 wear bright orange or yellow tops.
+2. Leave RealWars open on all phones. Open **Multiplayer** and select **3 vs 3** on the host. Tap **Invite** beside a device name, allow camera access, and invite more players from the lobby. Each guest chooses **Accept** or **Decline**. An invitation lasts 30 seconds.
+3. The APK advertises your display name (default phone model) on the private network while available. Change the name under Multiplayer. Discovery uses UDP port 41763. If broadcasts are blocked, use **Host Room** and share the 12-character code privately. Guests can enter it under **Join Room**. Teams alternate in join order. Players 1, 3 and 5 wear solid blue tops. Players 2, 4 and 6 wear bright orange or yellow tops.
 4. Keep all phones in the foreground. When the roster reads 6/6 the host taps **Start Match**. The lobby expires after three minutes. Each match lasts 60 seconds or until a side scores 15.
 5. Aim at a consenting opponent’s torso. Keep shoulders and hips visible in good lighting. The local pose model samples shirt color. A friendly or unclassified torso in the reticle blocks scoring. This classifier can make mistakes, particularly with patterned clothes, shadows or partial views.
 
@@ -32,12 +34,12 @@ If joining fails, check the code and use a network without guest isolation. Leav
 
 ## Solo
 
-* **Room AR** runs inside the APK. Allow camera access, then slowly scan a textured floor in good light. Aim at the far corner. When the mint ring appears, press FIRE to anchor the wave there. Turn away and back to check placement. Requires an ARCore-compatible phone and current Google Play Services for AR. If ARCore cannot start, the app tries Gyro Solo. Gyro mode cannot anchor drones to a floor.
+* **Room AR** runs inside the APK. Allow camera access, then slowly scan a textured floor in good light. Aim at the far corner. When the mint ring appears, press FIRE to anchor the wave there. Turn away and back to check placement. A scout can circle behind the original viewing position. On Android, shots that miss drones leave up to 12 temporary marks on detected walls and floors. Scan textured surfaces first. Marks follow the tracked surfaces until tracking is lost or the round ends. Requires an ARCore-compatible phone and current Google Play Services for AR. If ARCore cannot start, the app tries Gyro Solo. Gyro mode cannot anchor drones to a floor.
 * Android asks for camera permission on first use. If you previously denied it, go to Settings → Apps → RealWars → Permissions → Camera and choose Allow while using the app. If another app is using the camera, close it before retrying.
 * **Gyro Solo** works with a camera and optional orientation sensors. Face forward when starting. The APK reads the Android rotation vector when available. This fallback tracks rotation only. Use Room AR for actual floor placement and positional tracking. It does not scan floors.
 * Both modes have six waves and bosses at waves three and six. Land 28 hits within 110 seconds. Yellow lights warn of attacks. Use EMP twice per match to delay attacks by four seconds each. Pause stops the solo clock. Exit releases the camera.
-* **Camera Drills** uses the live camera in a 15-hit, 60-second practice round with screen-relative targets. Choose Room AR for floor placement. Use the mouse or tap drones directly.
-* **Armory** has 23 original procedural approximations with custom game stats. Choose an optic, muzzle and stock, then equip. Hold FIRE for automatic weapons. AIM toggles magnification outside immersive AR. In Room AR use the center sight to maintain the camera projection. Tap reload or press R. Empty magazines reload automatically.
+* **Camera Drills** uses the live camera in a 15-hit, 60-second practice round with rotation tracking on supported phones. Without motion data, targets remain screen-relative. Choose Room AR for floor placement. Use the mouse or tap drones directly.
+* **Armory** has 23 original procedural approximations with custom game stats. Swipe horizontally or use the arrows to browse the models. Choose an optic, muzzle and stock, then equip. Hold FIRE for automatic weapons. AIM toggles magnification outside immersive AR. In Room AR use the center sight to maintain the camera projection. Tap reload or press R. Empty magazines reload automatically.
 
 ## Player Tag and multiplayer
 

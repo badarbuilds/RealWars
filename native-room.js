@@ -1,7 +1,9 @@
+import { impacts } from "./impacts.js";
 import * as T from "three";
 
 // ARCore and WebGL use the same column-major OpenGL view and projection conventions.
 export function nativeRoom(scene, ready) {
+  const marks = impacts(scene);
   const camera = new T.PerspectiveCamera();
   camera.matrixAutoUpdate = false;
   const ring = new T.Mesh(
@@ -48,6 +50,7 @@ export function nativeRoom(scene, ready) {
       ring.visible = false;
       shadows.forEach((s) => (s.visible = false));
       this.lost = !state.tracking;
+      marks.sync(this.lost ? [] : state.marks);
       if (this.lost)
         return performance.now() - started > 12000 && !this.placed
           ? "timeout"
@@ -66,6 +69,7 @@ export function nativeRoom(scene, ready) {
       }
       if (!this.placed) {
         this.placed = true;
+        this.eye = camera.position.clone();
         this.distance = camera.position.distanceTo(position);
         rotation.setFromAxisAngle(
           new T.Vector3(0, 1, 0),
@@ -80,6 +84,7 @@ export function nativeRoom(scene, ready) {
     },
     close() {
       window.GameCamera.end();
+      marks.dispose();
       for (const obj of [ring, ...shadows]) {
         obj.removeFromParent();
         obj.geometry.dispose();

@@ -6,6 +6,27 @@ export function flight(out, placement, i, seconds) {
   const boss = i === 4;
   const angle = seconds * (boss ? 0.85 : 0.65 + i * 0.09) + i * 1.9;
   const reach = Math.min(1.3, placement.distance * 0.31);
+  // The scout breaks formation, passes beside the original player position
+  // and loops behind it. This origin stays fixed when the phone turns.
+  if (i === 1 && placement.eye) {
+    const phase = (seconds % 24) / 24;
+    const weight =
+      T.MathUtils.smoothstep(phase, 0.1, 0.26) *
+      (1 - T.MathUtils.smoothstep(phase, 0.76, 0.98));
+    const angle = T.MathUtils.smoothstep(phase, 0.1, 0.98) * Math.PI * 2;
+    const radius = Math.min(1.9, placement.distance * 0.64);
+    const orbit = new T.Vector3(
+      radius * Math.sin(angle),
+      -0.1 + 0.15 * Math.sin(seconds),
+      -radius * Math.cos(angle),
+    )
+      .applyQuaternion(placement.rotation)
+      .add(placement.eye);
+    return flight(out, { ...placement, eye: null }, i, seconds).lerp(
+      orbit,
+      weight,
+    );
+  }
   return out
     .set(
       (boss ? 0 : i % 2 ? 0.46 : -0.46) +
