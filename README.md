@@ -6,6 +6,20 @@ This is a locally signed test build for Android 8+ with a current WebView and We
 
 Play only with consenting adults in a clear, well-lit private space. Stay stationary and turn gently. Keep bystanders away. Includes flashing effects. Stop if uncomfortable.
 
+## Screenshots
+
+| Home | 3v3 lobby |
+| --- | --- |
+| ![RealWars home menu with solo, multiplayer and armory options](docs/screenshots/home.jpg) | ![Six occupied lobby slots split between Blue and Amber teams](docs/screenshots/lobby.jpg) |
+| Choose Room AR to place drones in your space, or head straight into multiplayer. | Share the room code, check your team color and start when all six players are ready. |
+
+| Drone Range | Armory |
+| --- | --- |
+| ![First-person drone practice with touch controls and ammo and armor meters](docs/screenshots/range.jpg) | ![AK-47 preview with the optic selected and muzzle and stock options](docs/screenshots/armory.jpg) |
+| Practice aiming, firing and reloading in the hangar without camera access. | Preview 23 models and try different optics, muzzles and stocks before you equip one. |
+
+These screenshots were captured in Chromium. The lobby shows a simulated six-player session.
+
 ## Start a 3v3 match on six Android phones
 
 1. Install the same APK on each phone. Connect to one trusted private Wi-Fi network, or turn on the host phone’s hotspot and connect the other five. The network must allow peer connections and private IPv4.
