@@ -15,18 +15,18 @@ npm run build
 python android/build.py
 ```
 
-The builder compiles the Java launcher, converts it to DEX, packages local assets with all paths relative to public/, aligns the APK and verifies its signature. It writes `dist/RealWars.apk`. Use `python android/build.py --help` for explicit SDK paths or an alternative Eclipse compiler JAR. Rebuild the web bundle before packaging changed game code.
+On the first build, the script downloads ARCore 1.46.0 and AndroidX annotations from Google Maven, verifies pinned checksums and caches them under ~/.android/realwars-cache. The builder compiles the Java launcher, converts it to DEX, packages local assets with all paths relative to public/, aligns the APK and verifies its signature. It writes `dist/RealWars.apk`. Use `python android/build.py --help` for explicit SDK paths or an alternative Eclipse compiler JAR. Rebuild the web bundle before packaging changed game code.
 
 A local test key is generated under `~/.android/realwars-test.p12`. Keep it outside the repository. This key uses a public test password and is unsuitable for distribution. Use the same key for local upgrades. A build signed on another PC may require uninstalling the old app first, which erases its data. Use [Android release signing](https://developer.android.com/studio/publish/app-signing) before publishing.
 
 ## Install and check on a phone
 
-Transfer the APK to your test device or use `adb install -r dist/RealWars.apk` with an authorized USB debugging connection. For a physical smoke test, stand still in a safe, well-lit private space with consenting adults. Check the touch controls, accept the camera prompt for a camera mode, turn gently in place, and confirm the camera indicator goes away on leaving the round. Denying camera access should still allow the non-camera range.
+Transfer the APK to your test device or use `adb install -r dist/RealWars.apk` with an authorized USB debugging connection. For a physical smoke test, stand still in a safe, well-lit private space with consenting adults. Check the touch controls, accept the camera prompt for a camera mode, turn gently in place, and confirm the camera indicator goes away on leaving the round. Deny camera access once to check the recovery instructions. Grant the permission and try again.
 
-The local document uses `https://appassets.androidplatform.net/index.html` as a secure origin. Android serves these assets directly from the APK. Only this origin may request video capture. The app never requests microphone access. Gyro Solo uses Android rotation-vector samples. Multiplayer uses a native TCP bridge restricted to the bundled game page. Use a trusted network because LAN messages are unencrypted. The WebView disallows cleartext networking. A tapped external HTTPS link opens in the default browser.
+## Native Room AR
 
-## Local Room AR handoff
+The APK requests Android camera permission before starting a camera mode. Room AR uses ARCore and a GLSurfaceView beneath a transparent WebView. The ARCore session owns the camera and supplies view and projection matrices and a tracked anchor to Three.js. No browser handoff or local HTTP server is needed. Other camera modes use the WebView's video capture API with access limited to the packaged HTTPS origin. No microphone permission is requested.
 
-The WebView does not provide immersive WebXR. Tapping the /open-room link starts a read-only server on a random loopback port and launches Chrome (or the default browser if Chrome is absent). The browser opens http://127.0.0.1:<port>/?roomar=1, a potentially trustworthy local origin. No external host is needed. Only GET requests for the bundled game files are served. This local server does not host multiplayer matches.
+Install or update Google Play Services for AR on a compatible phone. Verify stable floor placement, turn away and back, then exit and check camera release. Check Gyro Solo and Camera Drills separately. Android LAN play requires a trusted network. ARCore is subject to [Google's AR terms](https://developers.google.com/ar/develop/terms).
 
-The server lives with the Android activity. Keep RealWars open in the background. If Android reclaims the app, reopen Room AR from the launcher menu. Allow the browser's separate AR prompt. Immersive mode requires a compatible phone, Chrome with WebXR support and Google Play Services for AR. Availability varies by device. The APK contains no native ARCore SDK.
+The camera bridge smoke test uses simulated Android responses and a test video stream. With playwright-core installed, run `node tests/android-camera.cjs` from the repository root. Set CHROMIUM to the executable path if needed.

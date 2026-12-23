@@ -1,3 +1,4 @@
+import { nativeRoom } from "./native-room.js";
 import { flight, direction } from "./flight.js";
 import { createWeapon } from "./weapon.js";
 import { detect, stopDetector, teamStatus } from "./players.js";
@@ -315,7 +316,53 @@ function clockStart() {
     d.fire = performance.now() + 5000 + i * 1300;
   });
 }
-if (!apk)
+const permissionMessage =
+  "Camera blocked. Open Android Settings → Apps → RealWars → Permissions → Camera and allow access.";
+function askCamera() {
+  if (!window.GameCamera) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    window.cameraReply = resolve;
+    window.GameCamera.ask();
+  });
+}
+function currentView() {
+  return room?.native
+    ? room.camera
+    : room
+      ? room.renderer.xr.getCamera().cameras[0]
+      : camera;
+}
+window.spatialClosed = () => {
+  if (room?.native) finish("Room closed");
+};
+window.spatialError = () => {
+  if (!room?.native) return;
+  finish("ARCore unavailable. Starting live camera with rotation tracking.");
+  openCamera(null, true);
+};
+if (apk) {
+  $("#room").onclick = async () => {
+    if (mode || pending || roomStarting || preview) return;
+    pending = true;
+    try {
+      audio ??= new AudioContext();
+      audio.resume();
+      preload(audio);
+      if (!(await askCamera())) {
+        $("#info").textContent = permissionMessage;
+        return;
+      }
+      room = nativeRoom(ar, clockStart);
+      document.body.classList.add("spatial");
+      $("#ads").hidden = true;
+      start("solo");
+      $("#hint").textContent = "Opening rear camera…";
+      window.GameCamera.begin();
+    } finally {
+      pending = false;
+    }
+  };
+} else
   $("#room").onclick = async (e) => {
     e.preventDefault();
     if (pending || roomStarting) return;
@@ -377,6 +424,7 @@ function start(kind) {
   team = "";
   lastTag = -1000;
   mode = kind;
+  renderer.setClearColor(0, 0);
   offset = paused = jam = 0;
   pulses = 2;
   $("#break").hidden = true;
@@ -390,7 +438,7 @@ function start(kind) {
     window.Attitude?.enable(true);
     window.addEventListener("deviceorientation", motion);
   }
-  for (const d of drones) (kind === "solo" ? ar : scene).add(d.g);
+  for (const d of drones) (kind !== "tag" ? ar : scene).add(d.g);
   move(innerWidth / 2, innerHeight / 2);
   lastShot = -1000;
   opponent = 0;
@@ -405,10 +453,10 @@ function start(kind) {
   menu.style.display = "none";
   hud.style.display = "block";
   document.body.style.cursor = "none";
-  video.hidden = !!room || mode === "range";
+  video.hidden = !!room;
 }
 $("#range").onclick = () => {
-  if (!roomStarting && !pending) start("range");
+  openCamera(null, false, true);
 };
 $("#cam").onclick = () => openCamera();
 $("#duel").onclick = () => {
@@ -507,13 +555,17 @@ function handleMatch(m) {
   if (m.type === "left" || m.type === "timeout")
     finish(m.type === "left" ? "Opponent left" : "Room timed out");
 }
-async function openCamera(code, solo = false) {
+async function openCamera(code, solo = false, drills = false) {
   if (pending || roomStarting) return;
   pending = true;
   audio ??= new AudioContext();
   audio.resume();
   $("#range").disabled = true;
   try {
+    if (!(await askCamera())) {
+      $("#info").textContent = permissionMessage;
+      return;
+    }
     if (solo && window.DeviceOrientationEvent?.requestPermission)
       await DeviceOrientationEvent.requestPermission().catch(() => {});
     video.srcObject = await navigator.mediaDevices.getUserMedia({
@@ -521,13 +573,15 @@ async function openCamera(code, solo = false) {
       audio: false,
     });
     await video.play();
-    start(solo ? "solo" : "tag");
+    start(drills ? "range" : solo ? "solo" : "tag");
     if (code) connect(code);
-  } catch {
+  } catch (err) {
     if (mode) finish("Cannot connect");
     else stopVideo();
     $("#info").textContent =
-      "Camera unavailable. Allow camera access on localhost or try the drone range.";
+      err.name === "NotAllowedError" && apk
+        ? permissionMessage
+        : "Camera unavailable. Close other camera apps and check permissions.";
   } finally {
     pending = false;
     $("#range").disabled = false;
@@ -557,7 +611,10 @@ function finish(title) {
   if (room) {
     const current = room;
     room = null;
-    current.session.end();
+    if (current.native) {
+      current.close();
+      $("#ads").hidden = false;
+    } else current.session.end();
   }
 
   if (socket) {
@@ -683,12 +740,8 @@ function shoot(e) {
       lastTag = now;
     }
   } else {
-    if (room && !room.renderer.xr.getCamera().cameras[0]) return;
-    if (room)
-      ray.setFromCamera(
-        new T.Vector2(),
-        room.renderer.xr.getCamera().cameras[0],
-      );
+    if (room && !currentView()) return;
+    if (room) ray.setFromCamera(new T.Vector2(), currentView());
     else
       ray.setFromCamera(
         new T.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2),
@@ -707,7 +760,7 @@ function shoot(e) {
       if (d.i !== 4) d.fire = now + 6500;
       for (let i = 0; i < 22; i++) {
         let p = box(
-          mode === "solo" ? ar : scene,
+          mode !== "tag" ? ar : scene,
           0,
           0,
           0,
@@ -748,7 +801,23 @@ let prev = 0;
 function frame(now, xr = false) {
   if (!xr) {
     requestAnimationFrame(frame);
-    if (room) return;
+    if (room?.native) {
+      const message = room.update();
+      if (message === "timeout") {
+        window.spatialError();
+        return;
+      }
+      if (message) {
+        autoFire = null;
+        drones.forEach((d) => (d.g.visible = false));
+        $("#hint").textContent = message;
+        $("#score").textContent = "ROOM SCAN";
+        for (const id of ["time", "ammo", "hp"]) $("#" + id).textContent = "";
+        renderer.setClearColor(0, 0);
+        renderer.render(ar, room.camera);
+        return;
+      }
+    } else if (room) return;
   }
   if (preview) {
     renderer.setClearColor(0x26333d);
@@ -806,10 +875,10 @@ function frame(now, xr = false) {
         " / 6" +
         (boss ? " · BOSS " + (goals[wave - 1] - hits) + " HP" : "");
     if (solo && !room && !origin && now - orientationStart > 2500) {
-      finish("Motion unavailable. Use Room AR or Drone Range");
+      finish("Motion unavailable. Choose Camera Drills.");
       return;
     }
-    if (mode === "range") $("#hint").textContent = "RANGE";
+    if (mode === "range") $("#hint").textContent = "CAMERA DRILLS";
     if (mode) {
       $("#pulse").disabled = now < jam || pulses === 0;
       $("#pulse").textContent =
@@ -873,7 +942,7 @@ function frame(now, xr = false) {
       }
     }
     if (solo) {
-      const view = room ? room.renderer.xr.getCamera().cameras[0] : camera;
+      const view = currentView();
       if (!room) view.updateMatrixWorld();
       const alive = drones.filter((d) => d.g.visible);
       if (view && alive.length) {
@@ -892,10 +961,13 @@ function frame(now, xr = false) {
         parts.splice(j, 1);
       }
     }
-    if (room) {
+    if (room?.native) {
+      renderer.setClearColor(0, 0);
+      renderer.render(ar, room.camera);
+    } else if (room) {
       renderer.setClearColor(0, 0);
       renderer.clear();
-    } else renderer.render(solo ? ar : scene, camera);
+    } else renderer.render(mode ? ar : scene, camera);
   }
   if (mode) {
     weapon.draw(

@@ -1,4 +1,4 @@
-# RealWars · Signal Yard 1.2
+# RealWars · Signal Yard 1.3
 
 **[Download RealWars APK for Android](https://github.com/badarbuilds/RealWars/raw/refs/heads/main/dist/RealWars.apk)** · [SHA-256](dist/SHA256SUMS) · [Build without Android Studio](android/README.md) · [Reference research](RESEARCH.md) · [Sound credits](public/audio/CREDITS.md)
 
@@ -13,12 +13,12 @@ Play only with consenting adults in a clear, well-lit private space. Stay statio
 | ![RealWars home menu with solo, multiplayer and armory options](docs/screenshots/home.jpg) | ![Six occupied lobby slots split between Blue and Amber teams](docs/screenshots/lobby.jpg) |
 | Choose Room AR to place drones in your space, or head straight into multiplayer. | Share the room code, check your team color and start when all six players are ready. |
 
-| Drone Range | Armory |
+| Camera Drills | Armory |
 | --- | --- |
 | ![First-person drone practice with touch controls and ammo and armor meters](docs/screenshots/range.jpg) | ![AK-47 preview with the optic selected and muzzle and stock options](docs/screenshots/armory.jpg) |
-| Practice aiming, firing and reloading in the hangar without camera access. | Preview 23 models and try different optics, muzzles and stocks before you equip one. |
+| Practice aiming and reloading over the camera feed. This capture uses a test video stream. | Preview 23 models and try different optics, muzzles and stocks before you equip one. |
 
-These screenshots were captured in Chromium. The lobby shows a simulated six-player session.
+These screenshots were captured in Chromium. The home screenshot shows the previous menu labels. Drone Range is now Camera Drills. The lobby shows a simulated six-player session.
 
 ## Start a 3v3 match on six Android phones
 
@@ -32,10 +32,11 @@ If joining fails, check the code and use a network without guest isolation. Leav
 
 ## Solo
 
-* **Room AR** opens the bundled game in Chrome using a local server on the phone. Keep RealWars open in the background. Tap Room AR again, accept Chrome's AR prompt, and slowly point your phone at a textured patch of floor in the far corner. When a mint ring appears, press FIRE to place the drones. Leave clearance above and around that point. If no ring appears, improve lighting and scan another area. Requires WebXR, ARCore and Google Play Services for AR.
+* **Room AR** runs inside the APK. Allow camera access, then slowly scan a textured floor in good light. Aim at the far corner. When the mint ring appears, press FIRE to anchor the wave there. Turn away and back to check placement. Requires an ARCore-compatible phone and current Google Play Services for AR. If ARCore cannot start, the app tries Gyro Solo. Gyro mode cannot anchor drones to a floor.
+* Android asks for camera permission on first use. If you previously denied it, go to Settings → Apps → RealWars → Permissions → Camera and choose Allow while using the app. If another app is using the camera, close it before retrying.
 * **Gyro Solo** works with a camera and optional orientation sensors. Face forward when starting. The APK reads the Android rotation vector when available. This fallback tracks rotation only. Use Room AR for actual floor placement and positional tracking. It does not scan floors.
 * Both modes have six waves and bosses at waves three and six. Land 28 hits within 110 seconds. Yellow lights warn of attacks. Use EMP twice per match to delay attacks by four seconds each. Pause stops the solo clock. Exit releases the camera.
-* **Drone Range** provides an offline 15-hit, 60-second practice session with no camera. Use the mouse or tap drones directly.
+* **Camera Drills** uses the live camera in a 15-hit, 60-second practice round with screen-relative targets. Choose Room AR for floor placement. Use the mouse or tap drones directly.
 * **Armory** has 23 original procedural approximations with custom game stats. Choose an optic, muzzle and stock, then equip. Hold FIRE for automatic weapons. AIM toggles magnification outside immersive AR. In Room AR use the center sight to maintain the camera projection. Tap reload or press R. Empty magazines reload automatically.
 
 ## Player Tag and multiplayer
@@ -63,7 +64,7 @@ For a USB browser test without a certificate, install [Android Platform Tools](h
 
 ## Implementation and validation
 
-Three.js renders game and weapon geometry separately. Room AR uses a WebXR hit test and a local reference space in metres. Where supported, anchors refine placement, light estimates adjust the directional light and CPU depth can hide a drone whose center is behind a surface. This is a coarse occlusion test. It does not reconstruct furniture or guarantee collision avoidance. Tracking can drift. Audio uses licensed downloaded samples decoded through Web Audio. Weapon profiles mix shared samples and do not claim exact recordings for each real model.
+Three.js renders game and weapon geometry separately. The APK uses a native ARCore session, an OpenGL camera surface, plane hit tests and a world anchor. The separate browser build uses WebXR. In compatible browsers, anchors refine placement, light estimates adjust the directional light and CPU depth can hide a drone whose center is behind a surface. This is a coarse occlusion test. It does not reconstruct furniture or guarantee collision avoidance. Tracking can drift. Audio uses licensed downloaded samples decoded through Web Audio. Weapon profiles mix shared samples and do not claim exact recordings for each real model.
 
 The APK was built and signature-checked in Linux. Chromium tests used simulated video and XR poses. The Android TCP room logic was exercised with six JVM endpoints. Automated tests also cover shirt classification, friendly blocking, turn-away and positional parallax. Physical device tracking, real jersey colors, latency, hotspot compatibility and six-phone play still require hardware validation.
 

@@ -2,8 +2,8 @@ package com.badarbuilds.realwars;
 
 import android.Manifest;
 import android.app.Activity;
-import android.content.ActivityNotFoundException;
-import android.content.Intent;
+import android.widget.FrameLayout;
+
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Bundle;
@@ -11,10 +11,9 @@ import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.webkit.*;
-import android.widget.Toast;
+
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.util.Collections;
 
 public final class MainActivity extends Activity {
@@ -24,52 +23,61 @@ public final class MainActivity extends Activity {
     private WebView web;
     private LanBridge lan;
     private Gyro gyro;
-    private RoomServer room;
-    private boolean openingRoom;
+    private Spatial spatial;
+    private boolean asking, activeAR;
 
-    private void launchRoom() {
-        Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(room.url()))
-                .addCategory(Intent.CATEGORY_BROWSABLE).setPackage("com.android.chrome");
-        try {
-            startActivity(intent);
-        } catch (ActivityNotFoundException noChrome) {
-            try { startActivity(intent.setPackage(null)); }
-            catch (ActivityNotFoundException noBrowser) {
-                Toast.makeText(this, "Install Chrome for Room AR.", Toast.LENGTH_LONG).show();
-            }
-        }
+    private void reply(boolean granted) {
+        asking = false;
+        web.evaluateJavascript("window.cameraReply && window.cameraReply("+granted+")",null);
     }
 
-    private void openRoom() {
-        if (openingRoom) return;
-        if (room != null) { launchRoom(); return; }
-        openingRoom = true;
-        new Thread(new Runnable() {
-            @Override public void run() {
-                try {
-                    final RoomServer server = new RoomServer(new RoomServer.Assets() {
-                        @Override public InputStream open(String name) throws IOException {
-                            return getAssets().open(name);
-                        }
-                    });
-                    runOnUiThread(new Runnable() {
-                        @Override public void run() {
-                            openingRoom = false;
-                            if (isDestroyed() || isFinishing()) { server.close(); return; }
-                            room = server;
-                            launchRoom();
-                        }
-                    });
-                } catch (IOException e) {
-                    runOnUiThread(new Runnable() {
-                        @Override public void run() {
-                            openingRoom = false;
-                            Toast.makeText(MainActivity.this, "Room AR unavailable.", Toast.LENGTH_LONG).show();
-                        }
-                    });
+    public final class GameCamera {
+        @JavascriptInterface public void ask() {
+            web.post(() -> {
+                if (asking || isFinishing() || isDestroyed()) return;
+                if (checkSelfPermission(Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED) reply(true);
+                else {
+                    asking = true;
+                    requestPermissions(new String[]{Manifest.permission.CAMERA},CAMERA);
                 }
-            }
-        }, "room-start").start();
+            });
+        }
+        @JavascriptInterface public void begin() {
+            web.post(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                if (checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED) {
+                    web.evaluateJavascript("window.spatialError()",null);
+                    return;
+                }
+                try {
+                    activeAR=true;
+                    spatial.start();
+                } catch (Exception | LinkageError e) {
+                    endAR();
+                    web.evaluateJavascript("window.spatialError()",null);
+                }
+            });
+        }
+        @JavascriptInterface public void end() { web.post(() -> endAR()); }
+    }
+
+    private void endAR() {
+        if (!activeAR) return;
+        activeAR=false;
+        spatial.stop();
+    }
+
+    static String mime(String path) {
+        if (path.endsWith(".js") || path.endsWith(".mjs")) return "application/javascript";
+        if (path.endsWith(".wasm")) return "application/wasm";
+        if (path.endsWith(".json")) return "application/json";
+        if (path.endsWith(".mp3")) return "audio/mpeg";
+        if (path.endsWith(".wav")) return "audio/wav";
+        if (path.endsWith(".bin")) return "application/octet-stream";
+        if (path.endsWith(".html")) return "text/html";
+        if (path.endsWith(".css")) return "text/css";
+        String mime = java.net.URLConnection.guessContentTypeFromName(path);
+        return mime != null ? mime : "application/octet-stream";
     }
 
     private static boolean local(Uri uri) {
@@ -94,7 +102,13 @@ public final class MainActivity extends Activity {
         super.onCreate(state);
         web = new WebView(this);
         gyro = new Gyro(this,web);
-        setContentView(web);
+        FrameLayout container = new FrameLayout(this);
+        web.setBackgroundColor(0x00000000);
+        container.addView(web);
+        setContentView(container);
+        spatial = new Spatial(this,container,web);
+        web.addJavascriptInterface(spatial,"Spatial");
+        web.addJavascriptInterface(new GameCamera(),"GameCamera");
         lan = new LanBridge(web, "https://" + HOST + "/index.html");
         web.addJavascriptInterface(lan, "Lan");
         WebSettings settings = web.getSettings();
@@ -107,20 +121,7 @@ public final class MainActivity extends Activity {
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
-                if (local(uri) && "/open-room".equals(uri.getPath())) {
-                    if (request.isForMainFrame() && request.hasGesture()) openRoom();
-                    return true;
-                }
-                if (local(uri)) return !"/index.html".equals(uri.getPath());
-                if (request.isForMainFrame() && request.hasGesture()
-                        && "https".equals(uri.getScheme()) && uri.getHost() != null) {
-                    try {
-                        startActivity(new Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE));
-                    } catch (ActivityNotFoundException e) {
-                        Toast.makeText(MainActivity.this, "Install an HTTPS browser.", Toast.LENGTH_LONG).show();
-                    }
-                }
-                return true;
+                return !local(uri) || !"/index.html".equals(uri.getPath());
             }
 
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
@@ -129,7 +130,7 @@ public final class MainActivity extends Activity {
                 if (local(uri) && path != null && path.startsWith("/") && !path.contains("..")
                         && !path.contains("\\") && !path.startsWith("//")) {
                     String name = path.equals("/") ? "index.html" : path.substring(1);
-                    String mime = RoomServer.mime(name);
+                    String mime = mime(name);
                     try {
                         return new WebResourceResponse(mime, null, 200, "OK",
                                 Collections.singletonMap("Content-Security-Policy",
@@ -164,6 +165,10 @@ public final class MainActivity extends Activity {
 
     @Override public void onRequestPermissionsResult(int code, String[] names, int[] results) {
         super.onRequestPermissionsResult(code, names, results);
+        if (code == CAMERA && asking) {
+            reply(results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED);
+            return;
+        }
         if (code == CAMERA && pending != null) {
             PermissionRequest request = pending;
             pending = null;
@@ -179,6 +184,10 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onPause() {
+        if(activeAR){
+            endAR();
+            web.evaluateJavascript("window.spatialClosed && window.spatialClosed()",null);
+        }
         gyro.foreground(false);
         web.onPause();
         super.onPause();
@@ -200,7 +209,7 @@ public final class MainActivity extends Activity {
         lan.destroy();
         web.removeJavascriptInterface("Lan");
         if (pending != null) pending.deny();
-        if (room != null) room.close();
+        endAR();
         web.destroy();
         super.onDestroy();
     }

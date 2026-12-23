@@ -1,5 +1,7 @@
 """Build a locally signed test APK from the current web bundle without Gradle."""
 import argparse
+import hashlib
+import urllib.request
 import os
 from pathlib import Path
 import shutil
@@ -16,29 +18,69 @@ def run(*args):
     subprocess.run([str(a) for a in args], check=True)
 
 
+def google_artifact(path, sha256):
+    """Pin both downloaded and pre-cached Google Maven dependencies."""
+    cache = Path.home() / ".android" / "realwars-cache"
+    cache.mkdir(parents=True, exist_ok=True)
+    target = cache / Path(path).name
+    if target.exists():
+        data = target.read_bytes()
+    else:
+        print("Downloading", path)
+        url = "https://dl.google.com/dl/android/maven2/" + path
+        with urllib.request.urlopen(url, timeout=60) as response:
+            data = response.read()
+    if hashlib.sha256(data).hexdigest() != sha256:
+        raise ValueError(f"Unexpected SHA-256 for {path}. Check the cache at {target}.")
+    if not target.exists():
+        target.write_bytes(data)
+    return target
+
+
 def package(platform, tools, key, ecj, work):
     java = "java"
     exe = ".exe" if os.name == "nt" else ""
     aapt = tools / ("aapt2" + exe)
     align = tools / ("zipalign" + exe)
     signer = [java, "-jar", tools / "lib/apksigner.jar"]
-    sources = sorted(HERE.glob("*.java"))
+    # ARCore SDK use is subject to https://developers.google.com/ar/develop/terms
+    arcore = google_artifact(
+        "com/google/ar/core/1.46.0/core-1.46.0.aar",
+        "c4eac78a54a3b23aa03e87a8c0ac5c69027df735b155316cbfd72fe2f5c899ea",
+    )
+    annotations = google_artifact(
+        "androidx/annotation/annotation/1.3.0/annotation-1.3.0.jar",
+        "97dc45afefe3a1e421da42b8b6e9f90491477c45fc6178203e3a5e8a05ee8553",
+    )
+    sdk = work / "arcore"
+    with zipfile.ZipFile(arcore) as aar:
+        aar.extractall(sdk)
+    libraries = [sdk / "classes.jar", annotations]
+    unsigned, aligned = work / "unsigned.apk", work / "aligned.apk"
+    resources, ar_resources = work / "resources.zip", work / "ar-resources.zip"
+    generated = work / "generated"
+    generated.mkdir()
+    run(aapt, "compile", "--dir", HERE / "res", "-o", resources)
+    run(aapt, "compile", "--dir", sdk / "res", "-o", ar_resources)
+    run(aapt, "link", "-I", platform, "--manifest", HERE / "AndroidManifest.xml",
+        "--java", generated, "--extra-packages", "com.google.ar.core",
+        "-o", unsigned, resources, ar_resources)
+
+    sources = sorted(HERE.glob("*.java")) + sorted(generated.rglob("*.java"))
     classes, dex = work / "classes", work / "dex"
     classes.mkdir()
     dex.mkdir()
     compiler = [java, "-jar", ecj] if ecj else ["javac"]
-    run(*compiler, "-source", "8", "-target", "8", "-bootclasspath", os.pathsep.join([str(platform), str(tools / "core-lambda-stubs.jar")]),
-        "-d", classes, *sources)
+    run(*compiler, "-source", "8", "-target", "8", "-encoding", "UTF-8",
+        "-bootclasspath", os.pathsep.join([str(platform), str(tools / "core-lambda-stubs.jar")]),
+        "-classpath", os.pathsep.join(map(str, libraries)), "-d", classes, *sources)
     run(java, "-cp", tools / "lib/d8.jar", "com.android.tools.r8.D8",
-        "--min-api", "26", "--lib", platform, "--output", dex, *classes.rglob("*.class"))
-
-    unsigned, aligned = work / "unsigned.apk", work / "aligned.apk"
-    resources = work / "resources.zip"
-    run(aapt, "compile", "--dir", HERE / "res", "-o", resources)
-    run(aapt, "link", "-I", platform, "--manifest", HERE / "AndroidManifest.xml",
-        "-o", unsigned, resources)
+        "--min-api", "26", "--lib", platform, "--output", dex,
+        *sorted(classes.rglob("*.class")), *libraries)
     with zipfile.ZipFile(unsigned, "a", zipfile.ZIP_DEFLATED) as apk:
         apk.write(dex / "classes.dex", "classes.dex")
+        for so in sorted((sdk / "jni").glob("*/*.so")):
+            apk.write(so, "lib/" + so.relative_to(sdk / "jni").as_posix(), zipfile.ZIP_STORED)
         for f in ["index.html", "bundle.js", "THREE-LICENSE.txt", "APACHE-LICENSE.txt", "MODEL-CREDITS.md"]:
             apk.write(ROOT / f, "assets/" + f)
         public = ROOT / "public"
@@ -48,11 +90,7 @@ def package(platform, tools, key, ecj, work):
                 if not item.resolve().is_relative_to(public.resolve()) or "assets/" + path in apk.namelist():
                     raise ValueError("Unsafe or duplicate public path: " + path)
                 apk.write(item, "assets/" + path)
-        names = [name[7:] for name in apk.namelist() if name.startswith("assets/")]
-        if "room-files.txt" in names or any("\n" in f or "\r" in f for f in names):
-            raise ValueError("Invalid asset name in room file list")
-        apk.writestr("assets/room-files.txt", "\n".join(names))
-    run(align, "-f", "4", unsigned, aligned)
+    run(align, "-f", "-P", "16", "4", unsigned, aligned)
     if not key.exists():
         key.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         run("keytool", "-genkeypair", "-keystore", key, "-alias", "realwars-test",
@@ -63,7 +101,7 @@ def package(platform, tools, key, ecj, work):
     run(*signer, "sign", "--ks", key, "--ks-key-alias", "realwars-test",
         "--ks-pass", "pass:android", "--v4-signing-enabled", "false", "--out", signed, aligned)
     run(*signer, "verify", "--verbose", signed)
-    run(align, "-c", "4", signed)
+    run(align, "-c", "-P", "16", "4", signed)
     OUTPUT.parent.mkdir(exist_ok=True)
     shutil.copyfile(signed, OUTPUT)
     print("Verified test APK:", OUTPUT)
